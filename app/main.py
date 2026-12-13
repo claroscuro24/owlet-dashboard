@@ -1030,13 +1030,16 @@ def create_app(
         if not ids:
             raise HTTPException(status_code=400, detail="Link an Owlet account first")
         target_account_id = ids[0]
-        return await store.create_oxygen_challenge(
-            start_time=start_time,
-            end_time=end_time if isinstance(end_time, str) else None,
-            label=str(payload.get("label") or "Oxygen challenge"),
-            notes=str(payload.get("notes") or ""),
-            account_id=target_account_id,
-        )
+        try:
+            return await store.create_oxygen_challenge(
+                start_time=start_time,
+                end_time=end_time if isinstance(end_time, str) else None,
+                label=str(payload.get("label") or "Oxygen challenge"),
+                notes=str(payload.get("notes") or ""),
+                account_id=target_account_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="start_time and end_time must be ISO 8601 timestamps") from exc
 
     @app.get("/api/oxygen-challenges/{challenge_id}")
     async def oxygen_challenge(
@@ -1086,6 +1089,8 @@ def create_app(
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Challenge not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="start_time and end_time must be ISO 8601 timestamps") from exc
 
     @app.delete("/api/oxygen-challenges/{challenge_id}")
     async def delete_oxygen_challenge(

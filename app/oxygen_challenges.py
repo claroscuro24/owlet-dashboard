@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.analytics import (
@@ -17,9 +17,10 @@ CRITICAL_OXYGEN_SAMPLE_THRESHOLD = 88
 
 
 def parse_time(value: str | datetime) -> datetime:
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    """Always timezone-aware. A value without an offset is taken as UTC, so it
+    can be compared with reading timestamps, which are always aware."""
+    moment = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def serialize_time(value: str | datetime | None) -> str | None:
