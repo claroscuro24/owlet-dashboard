@@ -108,6 +108,7 @@ Region options: `world` (typical US/global account) or `europe` (EU account).
 - [Local development, API reference, and tests](docs/development.md)
 - [How reading rollups work](docs/reading-rollups.md)
 - [Optional Web Push setup](docs/web-push.md)
+- [Home Assistant sensors from the widget JSON](docs/home-assistant.md)
 
 ## Contributors and inspiration
 

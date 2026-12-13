@@ -60,7 +60,7 @@ Analytics endpoints:
 - Oxygen challenges: <http://127.0.0.1:8888/api/oxygen-challenges?hours=24>
 - Compact widget JSON: <http://127.0.0.1:8888/api/widget?hours=24>
 
-The same compact widget payload is available on the tokenized share path at `/share/<token>/api/widget?hours=24`. iOS PWAs cannot create native Home Screen or Lock Screen widgets, but apps like Widgy or Scriptable can poll this JSON URL for a private glanceable widget.
+The same compact widget payload is available on the tokenized share path at `/share/<token>/api/widget?hours=24`. iOS PWAs cannot create native Home Screen or Lock Screen widgets, but apps like Widgy or Scriptable can poll this JSON URL for a private glanceable widget. Home Assistant can read it too; see [home-assistant.md](home-assistant.md).
 
 ## Run tests
 
