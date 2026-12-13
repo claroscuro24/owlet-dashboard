@@ -1411,6 +1411,75 @@ NOW_SCRIPTS = """<script src="/insights.js"></script>
       });
     }
 
+    // ---- other care notes: diaper, medicine, bath, weight, free note ---------
+    // Same /api/events log as feeds. They are only listed (here and anywhere
+    // events are shown); nothing is calculated from them.
+    const LOG_KINDS = ['Diaper', 'Medicine', 'Bath', 'Weight', 'Note'];
+    let logKind = LOG_KINDS[0];
+    function otherLogs(sinceMs) {
+      return careEvents.filter(e => LOG_KINDS.includes(e.kind) && e.x >= sinceMs).sort((a, b) => a.x - b.x);
+    }
+    function logSheet() {
+      sheetRerender = logSheet;
+      const today = otherLogs(todayWindow().start.getTime());
+      const summary = today.length
+        ? `<div class="o2-state"><b>${today.length} note${today.length === 1 ? '' : 's'} today</b>
+            <span>last at ${fmtClock(new Date(today[today.length - 1].x))}</span></div>`
+        : `<div class="o2-state"><b>Nothing logged today</b><span>pick a type below</span></div>`;
+      const kinds = LOG_KINDS
+        .map(kind => `<button type="button" data-lkind="${kind}" class="${logKind === kind ? 'sel' : ''}">${kind}</button>`)
+        .join('');
+      const now = new Date();
+      const timeValue = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const history = otherLogs(Date.now() - 3 * 86400000).reverse().slice(0, 14).map(item => {
+        const day = new Date(item.x).toDateString() === new Date().toDateString()
+          ? '' : new Date(item.x).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ';
+        return `<div class="row">
+          <span>${day}${fmtClock(new Date(item.x))}</span>
+          <span class="mut">${esc(item.kind)}${item.note ? ' · ' + esc(item.note) : ''}</span>
+          <b></b>
+          <button type="button" class="row-del" data-del="${item.id}" title="Remove this note">✕</button>
+        </div>`;
+      }).join('');
+      openSheet('Care log',
+        `${summary}
+        <h3 class="section-title" style="margin:14px 0 8px">Type</h3>
+        <div class="flow-presets" id="logKinds">${kinds}</div>
+        <input type="text" id="logNote" class="feed-note" style="margin-top:12px"
+          placeholder="details (optional)" maxlength="120" />
+        <div class="feed-logrow">
+          <label>at <input type="time" id="logTime" value="${timeValue}" /></label>
+          <button class="o2-action" id="logSave" type="button">Log it</button>
+        </div>
+        ${history ? '<h3 class="section-title" style="margin-top:18px">Last few days</h3>' + history : ''}
+        <p class="note">A plain record to look back on. These notes are listed, not analysed. ✕ removes a mistake.</p>`);
+      el('logKinds').addEventListener('click', event => {
+        const kind = event.target.dataset && event.target.dataset.lkind;
+        if (!kind) return;
+        logKind = kind;
+        el('logKinds').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.lkind === kind));
+      });
+      el('logSave').addEventListener('click', async () => {
+        el('logSave').disabled = true;
+        const [h, m] = (el('logTime').value || timeValue).split(':').map(Number);
+        const at = new Date(); at.setHours(h, m, 0, 0);
+        if (at.getTime() > Date.now() + 5 * 60 * 1000) at.setDate(at.getDate() - 1);
+        try {
+          const response = await window.owletFetch('/api/events', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind: logKind, at: at.toISOString(), note: el('logNote').value.trim() }),
+          });
+          if (!response.ok) throw new Error(String(response.status));
+          await loadEvents();
+          logSheet();
+          refresh();
+        } catch (error) {
+          el('logSave').disabled = false;
+          alert('Could not save the note — try again.');
+        }
+      });
+    }
+
     function dipsSheet() {
       const today = todayWindow();
       const dips = [];
@@ -1941,6 +2010,12 @@ NOW_SCRIPTS = """<script src="/insights.js"></script>
                 ? `${totals ? totals + ' · ' : ''}last ${fmtDur((Date.now() - lastFeed.x) / 1000)} ago`
                 : 'tap to log'}</span></button>`;
           })()}
+          ${(() => {
+            const notesToday = otherLogs(today.start.getTime());
+            return `<button class="chip card" id="chipLog">
+              <b>${notesToday.length}</b><span>care note${notesToday.length === 1 ? '' : 's'} today</span>
+              <span class="sub">diaper, medicine, bath…</span></button>`;
+          })()}
         </div>
         ${prepCardMarkup()}
         <div class="doors">
@@ -1954,6 +2029,7 @@ NOW_SCRIPTS = """<script src="/insights.js"></script>
       el('chipDips').addEventListener('click', dipsSheet);
       el('chipO2').addEventListener('click', o2Sheet);
       if (el('chipFeeds')) el('chipFeeds').addEventListener('click', feedSheet);
+      if (el('chipLog')) el('chipLog').addEventListener('click', logSheet);
       if (el('logFeedBtn')) el('logFeedBtn').addEventListener('click', feedSheet);
     }
 
