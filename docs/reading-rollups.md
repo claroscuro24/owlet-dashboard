@@ -1,5 +1,8 @@
 # Reusable reading rollups
 
+> Daily sleep totals have their own saved table; see
+> [Daily sleep rollups](#daily-sleep-rollups) at the end.
+
 Rhythms is the first consumer of an account-scoped, versioned SQLite snapshot.
 The collector's original readings, imports, retention, and API authorization
 remain unchanged. The snapshot is a rebuildable optimization, not a source
@@ -72,3 +75,16 @@ four resolutions matched the raw calculation after each refresh. These are
 not production latency estimates. A deterministic regression also checks
 that a late historical write prevents the refresh from publishing stale
 stats and that a retry catches up.
+
+## Daily sleep rollups
+
+`sleep_days_v1` keeps one row per account and local day: sleep, light, deep and
+awake seconds, measured seconds, the number of sleep sessions and the longest
+one. It is rebuildable, like the snapshot above, and is filled hourly for
+finished days going back up to a year. A day is recomputed when its reading
+count changes (a history backfill) or when `VERSION` in `app/sleep_days.py`
+is bumped. Today is never stored.
+
+`GET /api/sleep-days?days=30` returns the days oldest first, with today
+computed live and marked `"complete": false`. The table is named after what it
+holds because `sessions` is already the sign-in table.

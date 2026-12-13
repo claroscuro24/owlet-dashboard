@@ -56,6 +56,8 @@ from app.rhythm_rollups import BUCKETS as RHYTHM_BUCKETS
 from app.rhythm_rollups import RhythmRollups
 from app.rhythms_page import render_rhythms_page
 from app.security import hash_password, hash_token
+from app.sleep_days import MAX_DAYS as SLEEP_MAX_DAYS
+from app.sleep_days import SleepDays
 from app.store import ReadingStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -190,6 +192,7 @@ def create_app(
     state: dict[str, object] = {"store": store}
     rollup_cache: dict[tuple, tuple[float, dict]] = {}
     rhythm_rollups = RhythmRollups(store)
+    sleep_days = SleepDays(store)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -271,11 +274,16 @@ def create_app(
                 state["pollers"] = pollers
                 state["clients"] = clients
         rollup_task = asyncio.create_task(rhythm_rollups.run()) if start_poller and not remote_mode else None
+        sleep_task = asyncio.create_task(sleep_days.run()) if start_poller and not remote_mode else None
         # Sending runs in its own task so a slow push service never touches polling.
         push_task = asyncio.create_task(push.run(), name="owlet-web-push") if push.available else None
         try:
             yield
         finally:
+            if sleep_task is not None:
+                sleep_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await sleep_task
             if push_task is not None:
                 push_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -872,6 +880,22 @@ def create_app(
     ):
         _require_share_token(token, settings)
         return await store.get_summary(hours=hours, device_serial=device)
+
+    @app.get("/api/sleep-days")
+    async def sleep_days_api(
+        days: int = Query(default=30, ge=1, le=SLEEP_MAX_DAYS),
+        account: int | None = Query(default=None, ge=1),
+        user: dict = Depends(require_user),
+    ):
+        """Daily sleep totals per local day, oldest first. Finished days come
+        from the saved rollup; today is computed from readings so far."""
+        ids = set(await _scope(user, account))
+        now = datetime.now(timezone.utc)
+        rows: list[dict[str, object]] = []
+        for owned in await store.list_accounts(user_id=user["id"]):
+            if int(owned["id"]) in ids:
+                rows.extend(await sleep_days.read(owned, days, now))
+        return {"days": rows}
 
     @app.get("/api/insights")
     async def insights(
