@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     history_backfill_interval_hours: float = Field(
         default=24, alias="HISTORY_BACKFILL_INTERVAL_HOURS"
     )
+    # Daily copies of the database kept in backups/ next to it; 0 turns it off.
+    database_backup_keep: int = Field(default=0, ge=0, le=365, alias="DATABASE_BACKUP_KEEP")
 
     # Opt-in Web Push for device/technical events; see app/push.py. The contact
     # is the VAPID "sub" claim (mailto: or https: URL) push services require.

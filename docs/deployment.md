@@ -62,3 +62,15 @@ pulls the new image.
 Back up the `/data` folder with your normal appdata backup. For a
 guaranteed-consistent copy of the SQLite file, stop the container first (raw copies
 of a live database can be mid-write).
+
+### Automatic daily copies
+
+Set `DATABASE_BACKUP_KEEP` to a number of days (for example `7`) and the server writes
+one consistent copy per day to `backups/` next to the database, keeping that many
+and deleting older ones. It is off by default because each copy is as large as
+the database. `/api/health` reports the time of the newest copy.
+
+The copies sit on the same disk as the database: they protect against a damaged
+or mistakenly changed file, not against losing the disk. Copy the `backups/`
+folder elsewhere for that. To restore, stop the server and replace the database
+file with one of the copies.

@@ -24,7 +24,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from app import auth_pages
+from app import auth_pages, backup
 from app.analytics import (
     O2_THRESHOLD_MAX,
     O2_THRESHOLD_MIN,
@@ -271,11 +271,20 @@ def create_app(
                 state["pollers"] = pollers
                 state["clients"] = clients
         rollup_task = asyncio.create_task(rhythm_rollups.run()) if start_poller and not remote_mode else None
+        backup_task = (
+            asyncio.create_task(backup.run(settings.database_path, keep=settings.database_backup_keep))
+            if start_poller and not remote_mode and settings.database_backup_keep > 0
+            else None
+        )
         # Sending runs in its own task so a slow push service never touches polling.
         push_task = asyncio.create_task(push.run(), name="owlet-web-push") if push.available else None
         try:
             yield
         finally:
+            if backup_task is not None:
+                backup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await backup_task
             if push_task is not None:
                 push_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -489,6 +498,12 @@ def create_app(
             "desktop_mode": settings.desktop_mode,
             "database_path": str(settings.database_path),
             "version": _app_version(),
+            "database_backups": settings.database_backup_keep > 0,
+            "last_database_backup": (
+                await asyncio.to_thread(backup.last_backup_at, settings.database_path)
+                if settings.database_backup_keep > 0
+                else None
+            ),
         }
 
     @app.get("/share/{token}/api/health")
