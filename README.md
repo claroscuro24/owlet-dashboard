@@ -1,26 +1,101 @@
-# Owlet Dashboard — fork with Web Push and fixes
+# Owlet Dashboard — community fork
 
-This is a personal fork of [pbozzay/owlet-dashboard](https://github.com/pbozzay/owlet-dashboard). `main` is kept identical to the original. Each change lives in its own branch, one small commit on top of the original `main`, so it can be offered upstream as a separate pull request (see [issue #18](https://github.com/pbozzay/owlet-dashboard/issues/18)).
+**Thank you, [Paul Bozzay](https://github.com/pbozzay).** [Owlet Dashboard](https://github.com/pbozzay/owlet-dashboard) has been a real help to our family: a calm way to read a night and a self-hosted home for data we care about. This fork is a way of giving something back: features and fixes built on top of his work, each one small, tested, and ready to be offered upstream.
 
-| Branch | What it adds |
+> **How this fork is organised**
+> `main` is kept identical to the original. Every change lives in its own branch, one commit on top of the original `main`, so each can become a separate pull request. Nothing here is meant to compete with the original project; the goal is for the useful parts to land there. The proposal is tracked in [issue #18](https://github.com/pbozzay/owlet-dashboard/issues/18).
+
+## At a glance
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/fork/web-push-settings-phone.png" alt="Settings on a phone: push notifications and low-oxygen alerts for this device" width="300"><br>
+      <b>Web Push notifications</b><br>
+      Per device, opt-in, with the dashboard closed.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/fork/care-log.png" alt="Care log sheet with diaper, medicine, bath, weight and note" width="300"><br>
+      <b>Care log</b><br>
+      Diaper, medicine, bath, weight and notes next to feeds.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/fork/printable-report.png" alt="Printable report: one row per day with sleep, pulse rate, SpO2, time with readings, alerts and feeds" width="760"><br>
+      <b>Printable report</b><br>
+      7, 14 or 30 days on one page, ready to print or save as PDF.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/fork/measured-night.png" alt="Tonight stats including the share of the night that was measured" width="300"><br>
+      <b>How much of the night was measured</b><br>
+      Coverage, number of gaps and the longest one.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/fork/charge-reminder.png" alt="Alerts and reports settings with the charge reminder" width="300"><br>
+      <b>Charge reminder</b><br>
+      A daily nudge when the sock is off its charger and low.
+    </td>
+  </tr>
+</table>
+
+<sub>All screenshots use simulated data.</sub>
+
+## Features
+
+| Branch | What it adds | Default |
+|---|---|---|
+| [`feature/web-push-notifications`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/web-push-notifications) | **Web Push notifications**, per device, that arrive with the dashboard closed: a test button, low and critical battery, sock not reporting, sock off, Base Station power loss, and optional low-oxygen alerts turned on per device. Fixed, generic text; persistent cooldowns; never slows the poller. | Off |
+| [`feature/charge-reminder`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/charge-reminder) | **Charge reminder**: a daily nudge at a chosen time when the sock is off its charger with less than 60% battery. Builds on the Web Push branch. | Off |
+| [`feature/printable-report`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/printable-report) | **Printable report** at `/report`: one row per local day with sleep, average pulse rate and SpO₂, lowest SpO₂, time with readings, Owlet alerts and what was logged by hand. States that it is not a medical record and makes no assessment. | — |
+| [`feature/more-care-events`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/more-care-events) | **Care log** on Today: diaper, medicine, bath, weight and free notes through the existing care-events API. Listed, not analysed. | — |
+| [`feature/measurement-quality`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/measurement-quality) | **Measured share of the night** on Tonight: how much of the time between the first and last reading has readings. It describes the measurement, not the baby. | — |
+| [`feature/sleep-sessions`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/sleep-sessions) | **Daily sleep rollups**: one saved row per account and local day (sleep, light, deep, awake, sessions, longest session) at `GET /api/sleep-days`. Rebuildable, like the reading rollups. | — |
+| [`feature/database-backups`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/database-backups) | **Daily database backups**: one consistent, verified copy per day in `backups/`, keeping the newest N (`DATABASE_BACKUP_KEEP`). | Off |
+| [`feature/heartbeat`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/heartbeat) | **Heartbeat for external monitoring**: pings a dead man's switch only while readings are arriving (`HEARTBEAT_URL`), and adds `seconds_since_last_reading` to `/api/health`. | Off |
+| [`feature/csv-export-endpoint`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/csv-export-endpoint) | **Streamed CSV export** at `/api/export/readings.csv`: whole history or a range, same columns as the dashboard's CSV button, flat memory on large databases. | — |
+| [`feature/docker-healthcheck`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/docker-healthcheck) | **Docker health check**: `docker ps` shows the container as unhealthy when `/api/health` stops answering. | — |
+
+## Guides
+
+| Branch | What it covers |
 |---|---|
-| [`feature/web-push-notifications`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/web-push-notifications) | Opt-in **Web Push notifications**, per device, that arrive even with the dashboard closed and need no Pushover: a test button, low and critical battery, sock not reporting, sock off, Base Station power loss, and optional low-oxygen alerts (off by default, turned on per device). Fixed generic text, no names or measurements. |
-| [`feature/csv-export-endpoint`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/csv-export-endpoint) | Streamed **CSV export** at `/api/export/readings.csv`: whole history or a range, same columns as the dashboard's CSV button, flat memory on large databases. |
-| [`feature/docker-healthcheck`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/docker-healthcheck) | **Docker health check**: `docker ps` shows the container as unhealthy when `/api/health` stops answering. |
-| [`docs/tailscale-guide`](https://github.com/claroscuro24/owlet-dashboard/tree/docs/tailscale-guide) | **Tailscale guide**: reach the dashboard from your own devices only, without a public hostname, and add it to an iPhone Home Screen. |
+| [`docs/tailscale-guide`](https://github.com/claroscuro24/owlet-dashboard/tree/docs/tailscale-guide) | Reaching the dashboard from your own devices only, without a public hostname, and adding it to an iPhone Home Screen. |
+| [`docs/home-assistant-guide`](https://github.com/claroscuro24/owlet-dashboard/tree/docs/home-assistant-guide) | Reading the sock's battery, charging and reporting state into Home Assistant through the read-only share link, with a bedtime charging automation. |
+
+## Fixes
+
+| Branch | What it fixes |
+|---|---|
 | [`fix/startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer marks the account as needing sign-in; collection resumes on its own when the network is back. |
 | [`fix/readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
 | [`fix/challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge timestamps without a time zone no longer leave pages on a 500. |
 | [`fix/malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON bodies get a 400 instead of a 500. |
+| [`fix/oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Page offsets and record ids too large for SQLite get a 422 instead of a 500. |
 | [`fix/ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | Serves the iOS Home Screen icon (`/apple-touch-icon*.png` returned 404). |
 | [`fix/package-static-files`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/package-static-files) | `pip install` now includes `app/static`, so the theme and icons load outside Docker. |
 | [`fix/docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Fixes the desktop redirect script and two outdated docs. |
 
-<img src="docs/fork/web-push-settings-phone.png" alt="Settings, Alerts &amp; reports on a phone: push notifications and low-oxygen alerts for this device (simulated data)" width="320">
+## How it was tested
 
-Screenshot with simulated data. Push notifications are best effort: they can arrive late or not at all, so they complement the Owlet app and Base Station alarms and never replace them.
+- Every branch passes the original test suite. New behaviour has its own tests wherever it can be tested automatically, and those tests were confirmed to fail when the change is removed.
+- Web Push was tested end to end on an iPhone (Home Screen web app over Tailscale HTTPS) and in Chrome, from the Docker image, with a simulated sock.
+- The interface changes were checked in a real browser against simulated data.
+- Not tested: Android, the Home Assistant guide on a live Home Assistant, and the charge reminder on a phone.
 
-The other branches (`release/*`, `multi-user`, `feature/desktop-mini-mode`, …) come from the original repository.
+## A note on safety
+
+This project shows trends; it is not a medical monitor. Push notifications and reminders are best effort and can arrive late or not at all, so they complement the Owlet app and the Base Station alarms and never replace them. Nothing in these branches adds clinical thresholds, scores or assessments.
+
+## Thanks
+
+- **[Paul Bozzay](https://github.com/pbozzay)**, for creating Owlet Dashboard, for the care in its design and documentation, and for sharing it openly. Everything here stands on his work.
+- The contributors whose work in the original these branches build on: **[Alberto Minetti](https://github.com/albertominetti)** (reading rollups, which the daily sleep rollups follow), **[Cosmin Nechifor](https://github.com/CosminNechifor)** (history backfill, which the daily rollups recompute after) and **[tthom289](https://github.com/tthom289)** (baby pronouns setting).
+- The libraries added by these branches: [pywebpush](https://github.com/web-push-libs/pywebpush) for Web Push, alongside [pyowletapi](https://pypi.org/project/pyowletapi/) and the others credited in the original README below.
+
+The other branches in this repository (`release/*`, `multi-user`, `feature/desktop-mini-mode`, …) come from the original.
 
 The original README follows.
 
