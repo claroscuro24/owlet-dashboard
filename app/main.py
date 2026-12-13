@@ -42,7 +42,7 @@ from app.mini_page import mini_page
 from app.night_page import render_night_page
 from app.now_page import render_now_page
 from app.owlet_client import OwletClient
-from app.owlet_errors import link_error
+from app.owlet_errors import link_error, needs_reauth
 from app.owlet_profiles import BABY_FIELDS, effective_preferences, fetch_profiles, save_profiles, sync_profiles
 from app.poller import Poller, create_account_poller, create_owlet_poller, history_for_client
 from app.push import PushService, is_allowed_endpoint
@@ -112,6 +112,12 @@ async def _probe_owlet_instance(url: str) -> bool:
         return await asyncio.to_thread(_get)
     except Exception:
         return False
+
+
+# After a start that failed for a passing reason: first retry, then doubling up
+# to the cap, until the account is collecting.
+START_RETRY_SECONDS = 30.0
+START_RETRY_MAX_SECONDS = 300.0
 
 
 def _reading_response(row, *, include_raw: bool = False) -> dict[str, object]:
@@ -207,6 +213,55 @@ def create_app(
         # When the desktop app is pointed at a remote server it's a pure viewer —
         # a local collector here would just fight the remote for the Owlet token.
         remote_mode = bool(settings.desktop_mode and _read_desktop_config(settings).get("backend"))
+        retry_task: asyncio.Task | None = None
+
+        async def start_account(account: dict[str, object], *, first_try: bool = True) -> bool:
+            """True once this account needs no further attempt: it is collecting,
+            or Owlet turned its login down and the user has to sign in again."""
+            try:
+                poller, client = await create_account_poller(
+                    store=store,
+                    account=account,
+                    interval_seconds=int(
+                        account.get("poll_interval_seconds") or settings.poll_interval_seconds
+                    ),
+                    password=account.get("owlet_password"),
+                    history_days=settings.history_days,
+                    history_interval_seconds=settings.history_interval_seconds,
+                    event_sink=push.enqueue,
+                )
+            except Exception as exc:
+                if first_try:
+                    logger.exception("Could not start Owlet poller for account_id=%s", account.get("id"))
+                else:
+                    # No exception text: it may contain credentials or URLs.
+                    logger.warning(
+                        "Still cannot start Owlet poller for account_id=%s (%s)",
+                        account.get("id"),
+                        type(exc).__name__,
+                    )
+                # Only a rejected login needs the user. Booting while the
+                # network is still down must not disable collection for good.
+                if needs_reauth(exc):
+                    await store.update_account_status(int(account["id"]), "needs_reauth")
+                    return True
+                return False
+            poller.start()
+            pollers.append(poller)
+            clients.append(client)
+            state["pollers"] = pollers
+            state["clients"] = clients
+            logger.info("Owlet poller started for account_id=%s", account.get("id"))
+            return True
+
+        async def retry_starts(waiting: list[dict[str, object]]) -> None:
+            """Keep trying the accounts that could not start for a passing reason
+            (no network yet, an Owlet outage), so collection resumes on its own."""
+            delay = START_RETRY_SECONDS
+            while waiting:
+                await asyncio.sleep(delay)
+                waiting = [account for account in waiting if not await start_account(account, first_try=False)]
+                delay = min(delay * 2, START_RETRY_MAX_SECONDS)
         if start_poller and not remote_mode:
             accounts = await store.list_accounts()
             token_accounts = [
@@ -216,25 +271,9 @@ def create_app(
                 or account.get("owlet_password")
             ]
             if token_accounts:
-                for account in token_accounts:
-                    try:
-                        poller, client = await create_account_poller(
-                            store=store,
-                            account=account,
-                            interval_seconds=int(
-                                account.get("poll_interval_seconds") or settings.poll_interval_seconds
-                            ),
-                            password=account.get("owlet_password"),
-                            history_days=settings.history_days,
-                            history_interval_seconds=settings.history_interval_seconds,
-                            event_sink=push.enqueue,
-                        )
-                        poller.start()
-                        pollers.append(poller)
-                        clients.append(client)
-                    except Exception:
-                        logger.exception("Could not start Owlet poller for account_id=%s", account.get("id"))
-                        await store.update_account_status(int(account["id"]), "needs_reauth")
+                waiting = [account for account in token_accounts if not await start_account(account)]
+                if waiting:
+                    retry_task = asyncio.create_task(retry_starts(waiting))
             elif settings.has_owlet_credentials:
                 try:
                     accounts_list = await store.list_accounts()
@@ -282,10 +321,11 @@ def create_app(
                     await push_task
             if desktop_sample is not None:
                 await desktop_sample.close()
-            if rollup_task is not None:
-                rollup_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await rollup_task
+            for task in (retry_task, rollup_task):
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
             for poller in pollers:
                 await poller.stop()
             for client in clients:

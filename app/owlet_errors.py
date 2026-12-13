@@ -8,6 +8,27 @@ from pyowletapi.exceptions import (
     OwletDevicesError,
 )
 
+# pyowletapi raises OwletAuthenticationError for almost anything that goes wrong
+# while signing in, including Owlet answering 5xx ("Generic error contact dev,
+# 503"), sign-in rate limiting and its Ayla backend misbehaving. Only these
+# mean the stored login itself is no longer usable.
+_REJECTED_LOGIN = frozenset(
+    {
+        "Refresh token not valid",
+        "No refresh token supplied",
+        "Username or password not supplied",
+    }
+)
+
+
+def needs_reauth(exc: Exception) -> bool:
+    """True only when Owlet itself turned the stored login down. A network
+    failure, a timeout or an Owlet outage says nothing about the credentials,
+    so the account must stay eligible for another attempt."""
+    if isinstance(exc, OwletCredentialsError):
+        return True
+    return isinstance(exc, OwletAuthenticationError) and exc.args[:1] != () and exc.args[0] in _REJECTED_LOGIN
+
 
 def link_error(exc: Exception) -> tuple[int, str]:
     # Never return upstream exception text: it may contain credentials or URLs.
