@@ -1,3 +1,31 @@
+# Owlet Dashboard — fork with Web Push and fixes
+
+This is a personal fork of [pbozzay/owlet-dashboard](https://github.com/pbozzay/owlet-dashboard). `main` is kept identical to the original. Each change lives in its own branch, one small commit on top of the original `main`, so it can be offered upstream as a separate pull request (see [issue #18](https://github.com/pbozzay/owlet-dashboard/issues/18)).
+
+| Branch | What it adds |
+|---|---|
+| [`feature/web-push-notifications`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/web-push-notifications) | Opt-in **Web Push notifications**, per device, that arrive even with the dashboard closed and need no Pushover: a test button, low and critical battery, sock not reporting, sock off, Base Station power loss, and optional low-oxygen alerts (off by default, turned on per device). Fixed generic text, no names or measurements. |
+| [`feature/csv-export-endpoint`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/csv-export-endpoint) | Streamed **CSV export** at `/api/export/readings.csv`: whole history or a range, same columns as the dashboard's CSV button, flat memory on large databases. |
+| [`feature/docker-healthcheck`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/docker-healthcheck) | **Docker health check**: `docker ps` shows the container as unhealthy when `/api/health` stops answering. |
+| [`docs/tailscale-guide`](https://github.com/claroscuro24/owlet-dashboard/tree/docs/tailscale-guide) | **Tailscale guide**: reach the dashboard from your own devices only, without a public hostname, and add it to an iPhone Home Screen. |
+| [`fix/startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer marks the account as needing sign-in; collection resumes on its own when the network is back. |
+| [`fix/readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
+| [`fix/challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge timestamps without a time zone no longer leave pages on a 500. |
+| [`fix/malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON bodies get a 400 instead of a 500. |
+| [`fix/ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | Serves the iOS Home Screen icon (`/apple-touch-icon*.png` returned 404). |
+| [`fix/package-static-files`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/package-static-files) | `pip install` now includes `app/static`, so the theme and icons load outside Docker. |
+| [`fix/docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Fixes the desktop redirect script and two outdated docs. |
+
+<img src="docs/fork/web-push-settings-phone.png" alt="Settings, Alerts &amp; reports on a phone: push notifications and low-oxygen alerts for this device (simulated data)" width="320">
+
+Screenshot with simulated data. Push notifications are best effort: they can arrive late or not at all, so they complement the Owlet app and Base Station alarms and never replace them.
+
+The other branches (`release/*`, `multi-user`, `feature/desktop-mini-mode`, …) come from the original repository.
+
+The original README follows.
+
+---
+
 # Owlet Dashboard
 
 The missing Owlet desktop app — an **unofficial**, open-source, provided-as-is history
