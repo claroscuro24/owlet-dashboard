@@ -24,7 +24,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 
-from app import auth_pages
+from app import auth_pages, heartbeat
 from app.analytics import (
     O2_THRESHOLD_MAX,
     O2_THRESHOLD_MIN,
@@ -271,11 +271,29 @@ def create_app(
                 state["pollers"] = pollers
                 state["clients"] = clients
         rollup_task = asyncio.create_task(rhythm_rollups.run()) if start_poller and not remote_mode else None
+        heartbeat_task = None
+        if start_poller and not remote_mode and settings.heartbeat_url:
+            if heartbeat.is_usable_url(settings.heartbeat_url):
+                heartbeat_task = asyncio.create_task(
+                    heartbeat.run(
+                        store.latest_reading_at,
+                        settings.heartbeat_url,
+                        interval=settings.heartbeat_interval_seconds,
+                        max_reading_age=settings.heartbeat_max_reading_age_seconds,
+                    ),
+                    name="owlet-heartbeat",
+                )
+            else:
+                logger.warning("HEARTBEAT_URL is not an http(s) URL; heartbeat stays off")
         # Sending runs in its own task so a slow push service never touches polling.
         push_task = asyncio.create_task(push.run(), name="owlet-web-push") if push.available else None
         try:
             yield
         finally:
+            if heartbeat_task is not None:
+                heartbeat_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await heartbeat_task
             if push_task is not None:
                 push_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -489,6 +507,10 @@ def create_app(
             "desktop_mode": settings.desktop_mode,
             "database_path": str(settings.database_path),
             "version": _app_version(),
+            # Lets any uptime monitor tell "server up" from "still collecting".
+            "seconds_since_last_reading": _whole_seconds(
+                heartbeat.reading_age_seconds(await store.latest_reading_at(), datetime.now(timezone.utc))
+            ),
         }
 
     @app.get("/share/{token}/api/health")
@@ -1429,6 +1451,10 @@ async def _widget_payload(
         "unread_notifications": notifications.get("unread_total", 0),
         "latest_notification": latest_notification,
     }
+
+
+def _whole_seconds(value: float | None) -> int | None:
+    return None if value is None else max(0, int(value))
 
 
 def _public_dashboard_preferences_patch(value: object) -> dict[str, object] | None:

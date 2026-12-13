@@ -62,3 +62,20 @@ pulls the new image.
 Back up the `/data` folder with your normal appdata backup. For a
 guaranteed-consistent copy of the SQLite file, stop the container first (raw copies
 of a live database can be mid-write).
+
+## Knowing when collection stops
+
+The dashboard cannot report its own outage: if the host loses power or the
+collector stalls, nothing is left running to tell you. Two things help an
+outside monitor do that:
+
+- `/api/health` includes `seconds_since_last_reading`.
+- Set `HEARTBEAT_URL` and the server requests that URL every 5 minutes, but only
+  while readings newer than 10 minutes are arriving
+  (`HEARTBEAT_INTERVAL_SECONDS`, `HEARTBEAT_MAX_READING_AGE_SECONDS`). Point it at
+  a dead man's switch such as healthchecks.io or an Uptime Kuma push monitor, and
+  that service alerts you when the pings stop. The request is a bare GET with no
+  account, device, or reading data.
+
+This watches the collector, not the baby: it says the dashboard stopped receiving
+data, never anything about the readings themselves.

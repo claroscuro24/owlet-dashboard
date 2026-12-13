@@ -859,6 +859,10 @@ class ReadingStore:
             "updated_at": row[4],
         }
 
+    async def latest_reading_at(self) -> str | None:
+        """When the newest reading of any account was recorded."""
+        return await self._latest_timestamp()
+
     async def _latest_timestamp(
         self,
         device_serial: str | None = None,

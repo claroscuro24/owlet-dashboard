@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     history_backfill_interval_hours: float = Field(
         default=24, alias="HISTORY_BACKFILL_INTERVAL_HOURS"
     )
+    # Outbound "still collecting" ping for an external monitor; see app/heartbeat.py.
+    heartbeat_url: str | None = Field(default=None, alias="HEARTBEAT_URL")
+    heartbeat_interval_seconds: float = Field(
+        default=300, ge=30, alias="HEARTBEAT_INTERVAL_SECONDS"
+    )
+    heartbeat_max_reading_age_seconds: float = Field(
+        default=600, ge=30, alias="HEARTBEAT_MAX_READING_AGE_SECONDS"
+    )
 
     # Opt-in Web Push for device/technical events; see app/push.py. The contact
     # is the VAPID "sub" claim (mailto: or https: URL) push services require.
