@@ -39,6 +39,13 @@
       Coverage, number of gaps and the longest one.
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/fork/grafana-dashboard.png" alt="Sample Grafana dashboard with pulse rate, SpO2, sock battery and time since the last reading" width="760"><br>
+      <b>Grafana and Prometheus</b><br>
+      An opt-in <code>/metrics</code> endpoint and a sample dashboard, for people who want their own charts.
+    </td>
+  </tr>
 </table>
 
 <sub>All screenshots use simulated data.</sub>
@@ -57,6 +64,7 @@
 | [`feature/heartbeat`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/heartbeat) | **Heartbeat for external monitoring**: pings a dead man's switch only while readings are arriving (`HEARTBEAT_URL`), and adds `seconds_since_last_reading` to `/api/health`. | Off |
 | [`feature/csv-export-endpoint`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/csv-export-endpoint) | **Streamed CSV export** at `/api/export/readings.csv`: whole history or a range, same columns as the dashboard's CSV button, flat memory on large databases. | — |
 | [`feature/docker-healthcheck`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/docker-healthcheck) | **Docker health check**: `docker ps` shows the container as unhealthy when `/api/health` stops answering. | — |
+| [`feature/prometheus-metrics`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/prometheus-metrics) | **Grafana and Prometheus option** (from the roadmap): `/metrics` with the latest reading per account, behind a bearer token, plus a setup guide and an importable Grafana dashboard with no thresholds or alert rules. Stale and sock-off values are left out rather than repeated. | Off |
 
 ## Guides
 
@@ -83,6 +91,7 @@
 - Every branch passes the original test suite. New behaviour has its own tests wherever it can be tested automatically, and those tests were confirmed to fail when the change is removed.
 - Web Push was tested end to end on an iPhone (Home Screen web app over Tailscale HTTPS) and in Chrome, from the Docker image, with a simulated sock.
 - The interface changes were checked in a real browser against simulated data.
+- The metrics endpoint was validated with `promtool` and scraped by Prometheus and charted in Grafana, both in containers, with simulated readings.
 - Not tested: Android, the Home Assistant guide on a live Home Assistant, and the charge reminder on a phone.
 
 ## A note on safety
