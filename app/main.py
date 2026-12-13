@@ -60,6 +60,8 @@ from app.store import ReadingStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
+# SQLite integers are 64-bit signed; larger values cannot be bound.
+MAX_SQL_INT = 2**63 - 1
 STATIC_DIR = FilePath(__file__).parent / "static"
 JSON_BODY = Body(default_factory=dict)
 
@@ -534,7 +536,7 @@ def create_app(
 
     @app.patch("/api/accounts/{account_id}")
     async def update_account(
-        account_id: int = Path(ge=1),
+        account_id: int = Path(ge=1, le=MAX_SQL_INT),
         payload: dict[str, object] = JSON_BODY,
         user: dict = Depends(require_user),
     ):
@@ -683,7 +685,7 @@ def create_app(
 
     @app.delete("/api/accounts/{account_id}")
     async def unlink_account(
-        account_id: int = Path(ge=1), user: dict = Depends(require_user)
+        account_id: int = Path(ge=1, le=MAX_SQL_INT), user: dict = Depends(require_user)
     ):
         """Unlink an Owlet account: stop its collector and delete it with all
         of its stored history. Irreversible — the UI gates it behind a
@@ -700,7 +702,7 @@ def create_app(
 
     @app.post("/api/accounts/{account_id}/disconnect")
     async def disconnect_account(
-        account_id: int = Path(ge=1), user: dict = Depends(require_user)
+        account_id: int = Path(ge=1, le=MAX_SQL_INT), user: dict = Depends(require_user)
     ):
         """Log an Owlet account out: stop its collector and clear the stored
         login, but keep all collected history. Non-destructive — re-linking the
@@ -959,7 +961,7 @@ def create_app(
     async def notifications(
         hours: int | None = Query(default=None, ge=1, le=24 * 365),
         limit: int = Query(default=50, ge=1, le=500),
-        offset: int = Query(default=0, ge=0),
+        offset: int = Query(default=0, ge=0, le=MAX_SQL_INT),
         device: str | None = Query(default=None),
         account: int | None = Query(default=None, ge=1),
         user: dict = Depends(require_user),
@@ -977,7 +979,7 @@ def create_app(
         token: str = Path(min_length=20),
         hours: int | None = Query(default=None, ge=1, le=24 * 365),
         limit: int = Query(default=50, ge=1, le=500),
-        offset: int = Query(default=0, ge=0),
+        offset: int = Query(default=0, ge=0, le=MAX_SQL_INT),
         device: str | None = Query(default=None),
     ):
         _require_share_token(token, settings)
@@ -987,7 +989,7 @@ def create_app(
     async def oxygen_challenges(
         hours: int | None = Query(default=None, ge=1, le=24 * 365),
         limit: int = Query(default=100, ge=1, le=500),
-        offset: int = Query(default=0, ge=0),
+        offset: int = Query(default=0, ge=0, le=MAX_SQL_INT),
         device: str | None = Query(default=None),
         account: int | None = Query(default=None, ge=1),
         user: dict = Depends(require_user),
@@ -1005,7 +1007,7 @@ def create_app(
         token: str = Path(min_length=20),
         hours: int | None = Query(default=None, ge=1, le=24 * 365),
         limit: int = Query(default=100, ge=1, le=500),
-        offset: int = Query(default=0, ge=0),
+        offset: int = Query(default=0, ge=0, le=MAX_SQL_INT),
         device: str | None = Query(default=None),
     ):
         _require_share_token(token, settings)
@@ -1040,7 +1042,7 @@ def create_app(
 
     @app.get("/api/oxygen-challenges/{challenge_id}")
     async def oxygen_challenge(
-        challenge_id: int = Path(ge=1),
+        challenge_id: int = Path(ge=1, le=MAX_SQL_INT),
         user: dict = Depends(require_user),
     ):
         try:
@@ -1053,7 +1055,7 @@ def create_app(
     @app.get("/share/{token}/api/oxygen-challenges/{challenge_id}")
     async def shared_oxygen_challenge(
         token: str = Path(min_length=20),
-        challenge_id: int = Path(ge=1),
+        challenge_id: int = Path(ge=1, le=MAX_SQL_INT),
     ):
         _require_share_token(token, settings)
         try:
@@ -1063,7 +1065,7 @@ def create_app(
 
     @app.patch("/api/oxygen-challenges/{challenge_id}")
     async def update_oxygen_challenge(
-        challenge_id: int = Path(ge=1),
+        challenge_id: int = Path(ge=1, le=MAX_SQL_INT),
         payload: dict[str, object] = JSON_BODY,
         user: dict = Depends(require_user),
     ):
@@ -1089,7 +1091,7 @@ def create_app(
 
     @app.delete("/api/oxygen-challenges/{challenge_id}")
     async def delete_oxygen_challenge(
-        challenge_id: int = Path(ge=1),
+        challenge_id: int = Path(ge=1, le=MAX_SQL_INT),
         user: dict = Depends(require_user),
     ):
         deleted = await store.delete_oxygen_challenge(
@@ -1291,7 +1293,7 @@ def create_app(
 
     @app.delete("/api/events/{event_id}")
     async def delete_care_event(
-        event_id: int = Path(ge=1),
+        event_id: int = Path(ge=1, le=MAX_SQL_INT),
         user: dict = Depends(require_user),
     ):
         deleted = await store.delete_care_event(event_id, account_ids=await _scope(user, None))
