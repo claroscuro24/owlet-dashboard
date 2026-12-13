@@ -1527,6 +1527,50 @@ async def test_readiness_report_fires_once_and_summarizes_day(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_readiness_report_is_retried_after_a_failed_attempt(tmp_path):
+    import sqlite3
+
+    from app.poller import Poller
+
+    store = ReadingStore(tmp_path / "owlet.sqlite3")
+    await store.init()
+    account = await store.create_account(email="prep@example.test")
+    # Same noon pinning as above, so the report is due whenever the test runs.
+    now_utc = datetime.now(timezone.utc)
+    offset = max(-840, min(840, 12 * 60 - (now_utc.hour * 60 + now_utc.minute)))
+    local_now = now_utc.astimezone(timezone(timedelta(minutes=offset)))
+    await store.update_account_preferences(
+        account["id"],
+        dashboard_preferences={
+            "readiness_report_time": (local_now - timedelta(minutes=30)).strftime("%H:%M"),
+            "tz_offset_minutes": offset,
+        },
+    )
+
+    real_insert = store.insert_custom_notification
+    attempts = 0
+
+    async def flaky_insert(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return await real_insert(**kwargs)
+
+    store.insert_custom_notification = flaky_insert
+    poller = Poller(store, read_once=None, account_id=account["id"])
+    with pytest.raises(sqlite3.OperationalError):
+        await poller._maybe_send_readiness()   # the poll loop logs this and carries on
+    await poller._maybe_send_readiness()       # next tick
+    await poller._maybe_send_readiness()       # and it still fires only once
+
+    notifications = await store.get_notifications(hours=None, account_ids=[account["id"]])
+    reports = [n for n in notifications["items"] if n["event_type"] == "night_readiness"]
+    assert len(reports) == 1
+    assert attempts == 2
+
+
+@pytest.mark.asyncio
 async def test_reading_limit_keeps_newest_rows(tmp_path):
     """A window holding more rows than the limit must drop the OLDEST, not
     today — an ASC limit zeroed every rollup widget on 5s-cadence instances."""
