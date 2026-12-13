@@ -15,9 +15,9 @@
       Per device, opt-in, with the dashboard closed.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/fork/care-log.png" alt="Care log sheet with diaper, medicine, bath, weight and note" width="300"><br>
-      <b>Care log</b><br>
-      Diaper, medicine, bath, weight and notes next to feeds.
+      <img src="docs/fork/charge-reminder.png" alt="Alerts and reports settings with the charge reminder" width="300"><br>
+      <b>Charge reminder</b><br>
+      A daily nudge when the sock is off its charger and low.
     </td>
   </tr>
   <tr>
@@ -29,14 +29,14 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/fork/care-log.png" alt="Care log sheet with diaper, medicine, bath, weight and note" width="300"><br>
+      <b>Care log</b><br>
+      Diaper, medicine, bath, weight and notes next to feeds.
+    </td>
+    <td width="50%" valign="top">
       <img src="docs/fork/measured-night.png" alt="Tonight stats including the share of the night that was measured" width="300"><br>
       <b>How much of the night was measured</b><br>
       Coverage, number of gaps and the longest one.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/fork/charge-reminder.png" alt="Alerts and reports settings with the charge reminder" width="300"><br>
-      <b>Charge reminder</b><br>
-      A daily nudge when the sock is off its charger and low.
     </td>
   </tr>
 </table>
