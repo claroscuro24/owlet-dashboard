@@ -1,3 +1,6 @@
+import pytest
+from fastapi.testclient import TestClient
+
 from app.ratelimit import RateLimiter
 from tests.conftest import client_for
 
@@ -59,6 +62,38 @@ def test_signup_validation_and_login_failures(app_bundle):
             "/auth/login", data={"email": "a@b.c", "password": "nope"}, follow_redirects=False
         )
         assert "error" in wrong.headers["location"]
+
+
+@pytest.mark.parametrize("route", ["/auth/change-email", "/auth/change-password"])
+@pytest.mark.parametrize("body", ["not json", "[1, 2]", '"text"'])
+def test_credential_changes_reject_a_malformed_body(app_bundle, route, body):
+    app, *_ = app_bundle
+    with TestClient(app, raise_server_exceptions=False) as client:
+        client.post("/auth/signup", data={"email": "parent@example.com", "password": "hunter22"})
+        response = client.post(route, content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 400
+
+
+def test_share_path_with_non_ascii_text_is_not_found(tmp_path):
+    """The path segment is compared with the share token; secrets.compare_digest
+    raises TypeError when given non-ASCII str, which surfaced as a 500."""
+    from app.auth_store import AuthStore
+    from app.main import create_app
+    from app.store import ReadingStore
+    from tests.conftest import test_settings as make_settings
+
+    store = ReadingStore(tmp_path / "owlet.sqlite3")
+    app = create_app(
+        store=store,
+        settings=make_settings(owlet_share_token="test-share-token-123456"),
+        start_poller=False,
+        auth_store=AuthStore(store.db_path),
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/share/" + "x" * 23).status_code == 404
+        assert client.get("/share/" + "é" * 23).status_code == 404
+        assert client.get("/share/" + "é" * 23 + "/api/summary").status_code == 404
+        assert client.get("/share/test-share-token-123456").status_code == 200
 
 
 def test_change_email_and_password(app_bundle):

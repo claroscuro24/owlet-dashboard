@@ -148,9 +148,19 @@ async def _verified_user(request: Request, current_password: str) -> dict:
     return user
 
 
+async def _json_object(request: Request) -> dict:
+    try:
+        payload = await request.json()
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Expected a JSON object")
+    return payload
+
+
 @router.post("/auth/change-email")
 async def change_email(request: Request):
-    payload = await request.json()
+    payload = await _json_object(request)
     user = await _verified_user(request, str(payload.get("current_password") or ""))
     email = str(payload.get("email") or "").strip()
     if "@" not in email or len(email) < 6 or len(email) > 254:
@@ -164,7 +174,7 @@ async def change_email(request: Request):
 
 @router.post("/auth/change-password")
 async def change_password(request: Request):
-    payload = await request.json()
+    payload = await _json_object(request)
     user = await _verified_user(request, str(payload.get("current_password") or ""))
     new_password = str(payload.get("new_password") or "")
     if not (MIN_PASSWORD <= len(new_password) <= MAX_PASSWORD):

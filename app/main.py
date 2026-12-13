@@ -1582,7 +1582,9 @@ def _public_account(account: dict[str, object]) -> dict[str, object]:
 
 def _require_share_token(token: str, settings: Settings) -> None:
     expected = settings.owlet_share_token or ""
-    if not expected or not secrets.compare_digest(token, expected):
+    # Bytes, not str: compare_digest raises TypeError on non-ASCII text, and the
+    # token comes straight from the URL.
+    if not expected or not secrets.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(status_code=404)
 
 
@@ -1590,7 +1592,7 @@ def _share_path_is_authorized(path: str, token: str | None) -> bool:
     if not token or not path.startswith("/share/"):
         return False
     candidate = path.removeprefix("/share/").split("/", 1)[0]
-    return bool(candidate) and secrets.compare_digest(candidate, token)
+    return bool(candidate) and secrets.compare_digest(candidate.encode(), token.encode())
 
 
 app = create_app()
