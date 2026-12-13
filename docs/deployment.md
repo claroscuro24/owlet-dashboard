@@ -13,7 +13,7 @@ Current durable deployment target:
 - Repository: `ghcr.io/pbozzay/owlet-dashboard:latest`
 - Volume: `/mnt/user/appdata/owlet-dashboard` -> `/data`
 - Port: `8888` -> host port of your choice
-- Env (all optional): `POLL_INTERVAL_SECONDS` (default 30); `PUID`/`PGID` to set
+- Env (all optional): `POLL_INTERVAL_SECONDS` (default 5); `PUID`/`PGID` to set
   the user that owns the data files (default `1000:1000` — set `99`/`100` to match
   Unraid's `nobody:users`)
 
