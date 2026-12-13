@@ -9,7 +9,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ![11 features](https://img.shields.io/badge/features-11-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
-![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
+![9 fixes](https://img.shields.io/badge/fixes-9-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
 ![optional features are off by default](https://img.shields.io/badge/optional_features-off_by_default-44403c?style=for-the-badge)
 
@@ -91,6 +91,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 | Branch | What it fixes |
 |---|---|
+| [`collector-resilience`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/collector-resilience) | The collector gives up on a hung connection after 20 s, keeps a reading when one value is unreadable, and backs off when Owlet rate limits. |
 | [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself. |
 | [`readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
 | [`challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge times without a time zone no longer break pages. |
