@@ -38,6 +38,8 @@ PUSH_EVENTS: dict[str, str] = {
     "low_battery": "Sock battery is low. Open the dashboard to check.",
     "critical_battery": "Sock battery is critically low. Open the dashboard to check.",
     "lost_power": "The Base Station lost power. Open the dashboard to check.",
+    # The optional evening reminder (see Poller._maybe_remind_to_charge).
+    "charge_reminder": "The sock may not have enough charge for tonight. Put it on the charger.",
     "low_oxygen": "Owlet reported a low oxygen alert. Check the Owlet app.",
     "critical_oxygen": "Owlet reported a critical oxygen alert. Check the Owlet app.",
     "monitoring_interrupted": "Owlet reports the sock is off or disconnected. Open the dashboard to check.",
@@ -45,6 +47,7 @@ PUSH_EVENTS: dict[str, str] = {
 EVENT_CATEGORY = {
     "low_battery": PUSH_BATTERY,
     "critical_battery": PUSH_BATTERY,
+    "charge_reminder": PUSH_BATTERY,  # goes to the devices that chose battery alerts
     "lost_power": PUSH_BASE_POWER,
     "low_oxygen": PUSH_OXYGEN,
     "critical_oxygen": PUSH_OXYGEN,
@@ -53,6 +56,8 @@ EVENT_CATEGORY = {
 INTERRUPTION_EVENTS = frozenset({"sock_off", "sock_disconnected"})
 OXYGEN_COOLDOWN_SECONDS = 2 * 60
 INTERRUPTION_COOLDOWN_SECONDS = 5 * 60
+# Events with their own spacing. The charge reminder is once an evening.
+EVENT_COOLDOWN_SECONDS: dict[str, float] = {"charge_reminder": 20 * 3600}
 # When both start in the same reading, only the more serious one is announced.
 SUPERSEDED_BY: dict[str, str] = {
     "low_battery": "critical_battery", "low_oxygen": "critical_oxygen",
@@ -326,7 +331,8 @@ class PushService:
             return
         # Apple transports individual alerts, but the per-sock repeat guard
         # shares a clock across Owlet low and critical oxygen reports.
-        cooldown_key, cooldown = job.event_type, COOLDOWN_SECONDS
+        cooldown_key = job.event_type
+        cooldown = EVENT_COOLDOWN_SECONDS.get(job.event_type, COOLDOWN_SECONDS)
         if category == PUSH_OXYGEN:
             cooldown_key, cooldown = "oxygen", OXYGEN_COOLDOWN_SECONDS
         elif category == PUSH_MONITORING:

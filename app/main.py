@@ -1507,14 +1507,15 @@ def _public_dashboard_preferences_patch(value: object) -> dict[str, object] | No
             clock = _valid_clock(value.get(key))
             if clock is not None:
                 allowed[key] = clock
-    if "readiness_report_time" in value:
-        raw_time = value.get("readiness_report_time")
-        if raw_time in (None, ""):
-            allowed["readiness_report_time"] = None
-        else:
-            clock = _valid_clock(raw_time)
-            if clock is not None:
-                allowed["readiness_report_time"] = clock
+    for clock_key in ("readiness_report_time", "charge_reminder_time"):
+        if clock_key in value:
+            raw_time = value.get(clock_key)
+            if raw_time in (None, ""):
+                allowed[clock_key] = None
+            else:
+                clock = _valid_clock(raw_time)
+                if clock is not None:
+                    allowed[clock_key] = clock
     if "tz_offset_minutes" in value:
         raw_offset = value.get("tz_offset_minutes")
         if isinstance(raw_offset, (int, float)) and -840 <= int(raw_offset) <= 840:

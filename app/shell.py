@@ -477,6 +477,7 @@ SHELL_JS = """<script>
     if (byId('nightStartSetting')) byId('nightStartSetting').value = prefs.night_start || '19:00';
     if (byId('nightEndSetting')) byId('nightEndSetting').value = prefs.night_end || '07:00';
     if (byId('readinessSetting')) byId('readinessSetting').value = prefs.readiness_report_time || '';
+    if (byId('chargeReminderSetting')) byId('chargeReminderSetting').value = prefs.charge_reminder_time || '';
     if (byId('movementSourceSetting')) byId('movementSourceSetting').value = prefs.movement_source || 'raw';
     if (byId('o2DisplaySetting')) byId('o2DisplaySetting').value = prefs.o2_display || 'raw';
     if (byId('feedTrackingSetting')) byId('feedTrackingSetting').value = prefs.feed_tracking === false ? 'off' : 'on';
@@ -502,7 +503,8 @@ SHELL_JS = """<script>
       // so keep the stored offset current whenever a report time is set.
       var accountPrefs = (account && account.dashboard_preferences) || {};
       var tzNow = -new Date().getTimezoneOffset();
-      if (accountPrefs.readiness_report_time && accountPrefs.tz_offset_minutes !== tzNow) {
+      if ((accountPrefs.readiness_report_time || accountPrefs.charge_reminder_time)
+          && accountPrefs.tz_offset_minutes !== tzNow) {
         patchSelectedAccount({ dashboard_preferences: { tz_offset_minutes: tzNow } });
       }
       var saved = account && account.dashboard_preferences && account.dashboard_preferences.theme;
@@ -963,6 +965,14 @@ SHELL_JS = """<script>
       patch[key] = event.target.value;
       patchSelectedAccount({ dashboard_preferences: patch });
     });
+  });
+  if (byId('chargeReminderSetting')) byId('chargeReminderSetting').addEventListener('change', function (event) {
+    var value = event.target.value;
+    patchSelectedAccount({ dashboard_preferences: {
+      charge_reminder_time: value || null,
+      tz_offset_minutes: -new Date().getTimezoneOffset()
+    } });
+    if (value) { ensureNotifyPermission().catch(function () {}); }
   });
   if (byId('readinessSetting')) byId('readinessSetting').addEventListener('change', function (event) {
     var value = event.target.value;
@@ -1568,7 +1578,8 @@ SHELL_JS = """<script>
     if (latest.id <= lastToasted) return;
     localStorage.setItem('owletLastToastId', String(latest.id));
     var wantsPing = latest.severity === 'critical' || latest.event_type === 'night_readiness'
-      || (tauriInvoke() && latest.event_type === 'battery_threshold_10');
+      || (tauriInvoke() && latest.event_type === 'battery_threshold_10')
+      || latest.event_type === 'charge_reminder';
     if (wantsPing) {
       pingDevice(
         latest.title,
@@ -2047,6 +2058,20 @@ def render_shell(
                 <option value="18:45">6:45 PM</option>
                 <option value="19:00">7:00 PM</option>
                 <option value="19:30">7:30 PM</option>
+                <option value="20:00">8:00 PM</option>
+              </select>
+            </div>
+            <div class="set-row">
+              <div class="set-lab"><b>Charge reminder</b><small>A daily nudge at this time if the
+                sock is off its charger with less than 60% battery. Stays quiet otherwise.</small></div>
+              <select id="chargeReminderSetting">
+                <option value="">Off</option>
+                <option value="16:00">4:00 PM</option>
+                <option value="17:00">5:00 PM</option>
+                <option value="17:30">5:30 PM</option>
+                <option value="18:00">6:00 PM</option>
+                <option value="18:30">6:30 PM</option>
+                <option value="19:00">7:00 PM</option>
                 <option value="20:00">8:00 PM</option>
               </select>
             </div>

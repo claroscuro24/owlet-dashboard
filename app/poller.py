@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 from app.config import account_timezone
 from app.models import OwletReading
+from app.notifications import NotificationEvent
 from app.owlet_client import OwletClient, OwletPaused
 from app.owlet_profiles import sync_profiles
 from app.owlet_history import HistoryBackfill
@@ -24,6 +25,12 @@ EventSink = Callable[[int | None, list[Any]], None]
 
 class HistoryJob(Protocol):
     async def run_once(self) -> int: ...
+
+
+# The evening charge reminder speaks up below this battery level...
+CHARGE_REMINDER_BELOW_PERCENT = 60
+# ...and only if the sock has reported recently enough to trust that level.
+CHARGE_REMINDER_MAX_AGE = timedelta(minutes=30)
 
 
 def _parse_clock(value: Any) -> tuple[int, int] | None:
@@ -88,6 +95,7 @@ class Poller:
         self._last_alert_o2: float | None = None
         self._last_alert_at = float("-inf")   # monotonic clock starts near 0 on fresh boots
         self._last_readiness_key: str | None = None
+        self._last_charge_reminder_key: str | None = None
 
     def start(self) -> None:
         if self._task is None or self._task.done():
@@ -146,6 +154,12 @@ class Poller:
                 raise
             except Exception:
                 logger.exception("Readiness report failed; will retry")
+            try:
+                await self._maybe_remind_to_charge()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Charge reminder failed; will retry")
             await asyncio.sleep(self.interval_seconds)
 
     def _announce(self, events: Any) -> None:
@@ -258,6 +272,70 @@ class Poller:
             title=title,
             message=message,
         )
+
+    async def _maybe_remind_to_charge(self) -> None:
+        """Evening charge reminder: at the user's chosen local time, if the
+        sock is not on its charger and its battery is below
+        CHARGE_REMINDER_BELOW_PERCENT, leave an info notification (and offer it
+        to Web Push). Says nothing when the sock is charging, has enough
+        battery, or has not reported recently. Like the readiness report, the
+        recorded_at is the scheduled moment, so it fires once per evening
+        across poll ticks and restarts."""
+        if self.account_id is None:
+            return
+        try:
+            account = await self.store.get_account(self.account_id)
+        except KeyError:
+            return
+        prefs = account.get("dashboard_preferences") or {}
+        remind_time = _parse_clock(prefs.get("charge_reminder_time"))
+        if remind_time is None:
+            return
+        now_local = datetime.now(account_timezone(prefs))
+        fire_local = now_local.replace(
+            hour=remind_time[0], minute=remind_time[1], second=0, microsecond=0
+        )
+        if now_local < fire_local or now_local - fire_local > timedelta(hours=2):
+            return
+        fire_key = fire_local.astimezone(timezone.utc).isoformat()
+        if self._last_charge_reminder_key == fire_key:
+            return
+        rows = await self.store.get_readings(hours=1, limit=1, account_ids=[self.account_id])
+        latest = rows[-1] if rows else None
+        now_utc = now_local.astimezone(timezone.utc)
+        if (
+            latest is None
+            or now_utc - latest.recorded_at > CHARGE_REMINDER_MAX_AGE
+            or latest.charging
+            or latest.battery is None
+            or latest.battery >= CHARGE_REMINDER_BELOW_PERCENT
+        ):
+            # Nothing to say right now; keep checking until the window closes,
+            # in case the sock comes off the charger low or reconnects.
+            return
+        self._last_charge_reminder_key = fire_key
+        title = "Charge the sock before tonight"
+        message = f"Battery is at {latest.battery:.0f}% and the sock is not on its charger."
+        await self.store.insert_custom_notification(
+            account_id=self.account_id,
+            device_serial=latest.device_serial,
+            recorded_at=fire_key,
+            event_type="charge_reminder",
+            severity="info",
+            title=title,
+            message=message,
+        )
+        self._announce([
+            NotificationEvent(
+                device_serial=latest.device_serial,
+                # "now", not the scheduled moment: Web Push skips stale events.
+                recorded_at=now_utc.isoformat(),
+                event_type="charge_reminder",
+                severity="info",
+                title=title,
+                message=message,
+            )
+        ])
 
     async def _readiness_summary(
         self, day_start: datetime, now_local: datetime
