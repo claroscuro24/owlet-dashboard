@@ -22,9 +22,9 @@
   </tr>
   <tr>
     <td colspan="2" valign="top">
-      <img src="docs/fork/printable-report.png" alt="Printable report: one row per day with sleep, pulse rate, SpO2, time with readings, alerts and feeds" width="760"><br>
+      <img src="docs/fork/printable-report.png" alt="Printable report: a summary of the period, one row per day, and the alerts grouped by day" width="760"><br>
       <b>Printable report</b><br>
-      7, 14 or 30 days on one page, ready to print or save as PDF.
+      7, 14 or 30 days on one page, with the alerts grouped by day. Ready to print or save as PDF.
     </td>
   </tr>
   <tr>
