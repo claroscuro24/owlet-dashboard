@@ -253,7 +253,6 @@ class Poller:
         fire_key = fire_local.astimezone(timezone.utc).isoformat()
         if self._last_readiness_key == fire_key:
             return
-        self._last_readiness_key = fire_key
         day_start = _day_start_local(now_local, prefs)
         title, message, device_serial = await self._readiness_summary(day_start, now_local)
         await self.store.insert_custom_notification(
@@ -265,6 +264,9 @@ class Poller:
             title=title,
             message=message,
         )
+        # Remembered only once the report is stored, so a failed attempt
+        # (say, a locked database) is retried on the next tick.
+        self._last_readiness_key = fire_key
 
     async def _readiness_summary(
         self, day_start: datetime, now_local: datetime
