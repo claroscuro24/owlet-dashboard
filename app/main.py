@@ -35,7 +35,7 @@ from app.analytics import (
 from app.auth_routes import SESSION_COOKIE, current_user, require_user
 from app.auth_routes import router as auth_router
 from app.auth_store import AuthStore
-from app.config import Settings
+from app.config import Settings, account_timezone
 from app.dashboard import render_dashboard
 from app.demo import DESKTOP_ORIGIN, DesktopSampleHost
 from app.mini_page import mini_page
@@ -54,6 +54,7 @@ from app.quality import is_offline_reading
 from app.ratelimit import RateLimiter
 from app.rhythm_rollups import BUCKETS as RHYTHM_BUCKETS
 from app.rhythm_rollups import RhythmRollups
+from app.report_page import REPORT_BUCKET, REPORT_DAYS, build_report, render_report
 from app.rhythms_page import render_rhythms_page
 from app.security import hash_password, hash_token
 from app.store import ReadingStore
@@ -410,6 +411,40 @@ def create_app(
         if user is None:
             return RedirectResponse("/login", status_code=303)
         return HTMLResponse(render_rhythms_page())
+
+    @app.get("/report")
+    async def printable_report(
+        request: Request,
+        days: int = Query(default=7),
+        account: int | None = Query(default=None, ge=1),
+    ):
+        user = await current_user(request)
+        if user is None:
+            return RedirectResponse("/login", status_code=303)
+        if days not in REPORT_DAYS:
+            raise HTTPException(status_code=422, detail="days must be 7, 14 or 30")
+        ids = await _scope(user, account)
+        accounts = [a for a in await store.list_accounts(user_id=user["id"]) if int(a["id"]) in ids]
+        prefs = effective_preferences((accounts[0].get("dashboard_preferences") or {}) if accounts else {})
+        tz = account_timezone(prefs)
+        # One extra day so the oldest local day is whole whatever the offset.
+        hours = (days + 1) * 24
+        readings = await store.get_analysis_readings(hours=hours, limit=700_000, account_ids=ids)
+        readings = await store.exclude_challenge_readings(readings, account_ids=ids)
+        o2_warn, o2_critical = resolve_o2_thresholds(prefs)
+        report = build_report(
+            rollups=build_rollups(readings, bucket=REPORT_BUCKET, o2_warn=o2_warn, o2_critical=o2_critical),
+            notifications=(await store.get_notifications(hours=hours, limit=5000, account_ids=ids))["items"],
+            care_events=await store.get_care_events(hours=hours, limit=2000, account_ids=ids),
+            tz=tz,
+            days=days,
+            now=datetime.now(timezone.utc),
+        )
+        name = str(prefs.get("baby_name") or "") if len(accounts) == 1 else ""
+        return HTMLResponse(
+            render_report(report, baby_name=name, account=account),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/manifest.webmanifest")
     async def manifest() -> Response:
