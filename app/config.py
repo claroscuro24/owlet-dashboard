@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     history_backfill_interval_hours: float = Field(
         default=24, alias="HISTORY_BACKFILL_INTERVAL_HOURS"
     )
+    # Bearer token for the Prometheus endpoint at /metrics. Unset = no endpoint.
+    metrics_token: str | None = Field(default=None, alias="METRICS_TOKEN")
 
     # Opt-in Web Push for device/technical events; see app/push.py. The contact
     # is the VAPID "sub" claim (mailto: or https: URL) push services require.

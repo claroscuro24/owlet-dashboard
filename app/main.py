@@ -40,6 +40,8 @@ from app.dashboard import render_dashboard
 from app.demo import DESKTOP_ORIGIN, DesktopSampleHost
 from app.mini_page import mini_page
 from app.night_page import render_night_page
+from app.metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
+from app.metrics import render_metrics, token_is_usable
 from app.now_page import render_now_page
 from app.owlet_client import OwletClient
 from app.owlet_errors import link_error
@@ -490,6 +492,29 @@ def create_app(
             "database_path": str(settings.database_path),
             "version": _app_version(),
         }
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics(request: Request) -> Response:
+        """Latest readings for Prometheus. Off unless METRICS_TOKEN is set."""
+        expected = settings.metrics_token
+        if not token_is_usable(expected):
+            raise HTTPException(status_code=404)
+        scheme, _, given = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not secrets.compare_digest(given.strip().encode(), expected.encode()):
+            raise HTTPException(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        latest = {}
+        for account in await store.list_accounts():
+            if account.get("status") == "disconnected":
+                continue
+            newest = await store.get_readings(hours=None, limit=1, account_id=int(account["id"]))
+            latest[int(account["id"])] = newest[-1] if newest else None
+        body = render_metrics(
+            latest=latest,
+            collecting=bool(state.get("pollers")),
+            version=_app_version(),
+            now=datetime.now(timezone.utc),
+        )
+        return Response(body, media_type=METRICS_CONTENT_TYPE, headers={"Cache-Control": "no-store"})
 
     @app.get("/share/{token}/api/health")
     async def shared_health(token: str = Path(min_length=20)) -> dict[str, object]:

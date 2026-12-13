@@ -108,6 +108,7 @@ Region options: `world` (typical US/global account) or `europe` (EU account).
 - [Local development, API reference, and tests](docs/development.md)
 - [How reading rollups work](docs/reading-rollups.md)
 - [Optional Web Push setup](docs/web-push.md)
+- [Optional Grafana and Prometheus metrics](docs/grafana.md)
 
 ## Contributors and inspiration
 
@@ -120,4 +121,3 @@ Region options: `world` (typical US/global account) or `europe` (EU account).
 ## Roadmap
 
 - Configurable retention and downsampling, and reusable daily sleep rollups.
-- Optional Prometheus/Grafana metrics.
