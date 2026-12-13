@@ -435,6 +435,17 @@ def create_app(
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
+    # iOS asks for these well-known names when a page is added to the Home
+    # Screen or bookmarked, whatever icon the page itself links to.
+    @app.get("/apple-touch-icon.png")
+    @app.get("/apple-touch-icon-{variant}.png")
+    async def apple_touch_icon() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "icon-180.png",
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     @app.get("/favicon.ico")
     async def favicon() -> FileResponse:
         return FileResponse(

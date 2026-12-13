@@ -6,6 +6,7 @@ from app.auth_store import AuthStore
 from app.config import Settings
 from app.main import create_app
 from app.models import normalize_reading
+from app.now_page import render_now_page
 from app.store import ReadingStore
 from tests.conftest import client_for, make_user
 
@@ -835,6 +836,16 @@ async def test_pwa_assets_are_served(tmp_path):
         logo = client.get("/logo.svg")
         icon_32 = client.get("/icon-32.png")
         icon_180 = client.get("/icon-180.png")
+        # Names iOS requests on its own, with and without a session.
+        touch_icons = [
+            client.get(path)
+            for path in (
+                "/apple-touch-icon.png",
+                "/apple-touch-icon-precomposed.png",
+                "/apple-touch-icon-120x120.png",
+                "/apple-touch-icon-120x120-precomposed.png",
+            )
+        ]
         icon_192 = client.get("/icon-192.png")
         icon_512 = client.get("/icon-512.png")
 
@@ -856,10 +867,13 @@ async def test_pwa_assets_are_served(tmp_path):
     assert logo.status_code == 200
     assert logo.headers["content-type"] == "image/svg+xml"
     assert "Owlet Dashboard logo" in logo.text
-    for icon in (icon_32, icon_180, icon_192, icon_512):
+    for icon in (icon_32, icon_180, icon_192, icon_512, *touch_icons):
         assert icon.status_code == 200
         assert icon.headers["content-type"] == "image/png"
         assert icon.content.startswith(b"\x89PNG")
+    assert all(icon.content == icon_180.content for icon in touch_icons)
+    # The Today page is where most people tap "Add to Home Screen".
+    assert 'rel="apple-touch-icon" sizes="180x180" href="/icon-180.png"' in render_now_page()
 
 
 @pytest.mark.asyncio
