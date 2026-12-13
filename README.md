@@ -74,6 +74,11 @@ Images are published to the GitHub Container Registry
 (`ghcr.io/pbozzay/owlet-dashboard:latest`, rebuilt on every push to main; each build is
 also tagged with its commit SHA if you want to pin one).
 
+The image has a health check: `docker ps` shows `healthy` while the web app
+answers on port 8888 and `unhealthy` when it stops. It only reports; Docker does
+not restart a container for being unhealthy. If you run the app on another port,
+set `HEALTH_PORT` to match.
+
 The container stores everything in `/data` (SQLite database + WAL). It starts as
 root only long enough to make that volume writable for the runtime user, then drops
 privileges. By default it runs as uid/gid `1000:1000`; set `PUID`/`PGID` to match

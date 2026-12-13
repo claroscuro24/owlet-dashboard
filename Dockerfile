@@ -23,6 +23,13 @@ ENV DATABASE_PATH=/data/owlet.sqlite3
 ENV PUID=1000 PGID=1000
 EXPOSE 8888
 
+# `docker ps` shows the container as unhealthy when the web app stops
+# answering. /api/health needs no sign-in. If you change the port in CMD, set
+# HEALTH_PORT to match.
+ENV HEALTH_PORT=8888
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD python -c "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('HEALTH_PORT', '8888'), timeout=4)" || exit 1
+
 # Entrypoint starts as root only to fix /data ownership, then execs uvicorn as
 # PUID:PGID. Do not add `USER` here — that would defeat the ownership fixup.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
