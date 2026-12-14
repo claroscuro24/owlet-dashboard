@@ -51,7 +51,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
     <td width="33%" valign="top">
       <a href="https://github.com/pbozzay/owlet-dashboard/pull/23"><img src="docs/fork/card-measured-night.png" alt="Tonight stats, including the share of the night that was measured"></a><br>
       <b>How much was measured</b> · merged ✅<br>
-      Coverage of the night, number of gaps and the longest one.
+      Now one line on Tonight: live five-minute blocks and the longest gap. The image shows the first proposal.
     </td>
     <td width="33%" valign="top">
       <a href="https://github.com/claroscuro24/owlet-dashboard/tree/feature/prometheus-metrics"><img src="docs/fork/card-grafana.png" alt="Sample Grafana dashboard with pulse rate, SpO2, battery and time since the last reading"></a><br>
