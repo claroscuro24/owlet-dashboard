@@ -7,10 +7,10 @@
 **Push alerts, a printable report, a care log, backups and more.**<br>
 Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://github.com/pbozzay/owlet-dashboard), and offered back to it.
 
-![1 merged into the original](https://img.shields.io/badge/merged_into_the_original-1-15803d?style=for-the-badge)
-![10 features](https://img.shields.io/badge/features-10-6d28d9?style=for-the-badge)
+![4 merged into the original](https://img.shields.io/badge/merged_into_the_original-4-15803d?style=for-the-badge)
+![8 features](https://img.shields.io/badge/features-8-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
-![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
+![7 fixes](https://img.shields.io/badge/fixes-7-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
 ![optional features are off by default](https://img.shields.io/badge/optional_features-off_by_default-44403c?style=for-the-badge)
 
@@ -20,7 +20,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 > **Thank you, Paul.** Owlet Dashboard has been a real help to our family: a calm way to read a night, and a private home for data we care about. This fork is our way of giving something back.
 
-> ✅ **Web Push is now part of the original.** Paul reviewed it, polished the setup flow and merged it in [#19](https://github.com/pbozzay/owlet-dashboard/pull/19). Thank you for the care you put into it.
+> ✅ **Four of these are now part of the original.** Paul reviewed, polished and merged Web Push ([#19](https://github.com/pbozzay/owlet-dashboard/pull/19)), the resilient collector ([#22](https://github.com/pbozzay/owlet-dashboard/pull/22)), the live-oxygen line on Tonight ([#23](https://github.com/pbozzay/owlet-dashboard/pull/23)) and the full-history CSV export ([#24](https://github.com/pbozzay/owlet-dashboard/pull/24)). Thank you for the care you put into each one.
 
 ## What's new
 
@@ -49,8 +49,8 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
       A nudge at bedtime if the sock is off its charger and low.
     </td>
     <td width="33%" valign="top">
-      <a href="https://github.com/claroscuro24/owlet-dashboard/tree/feature/measurement-quality"><img src="docs/fork/card-measured-night.png" alt="Tonight stats, including the share of the night that was measured"></a><br>
-      <b>How much was measured</b><br>
+      <a href="https://github.com/pbozzay/owlet-dashboard/pull/23"><img src="docs/fork/card-measured-night.png" alt="Tonight stats, including the share of the night that was measured"></a><br>
+      <b>How much was measured</b> · merged ✅<br>
       Coverage of the night, number of gaps and the longest one.
     </td>
     <td width="33%" valign="top">
@@ -65,20 +65,18 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ## All branches
 
-`main` is identical to the original. Each change is **one commit on its own branch**, so each can become its own pull request. The first one, Web Push, was merged into the original in [#19](https://github.com/pbozzay/owlet-dashboard/pull/19).
+`main` is identical to the original. Each change is **one commit on its own branch**, so each can become its own pull request. Four have been merged into the original so far (#19, #22, #23 and #24) and were removed from the list below.
 
 ### Features
 
 | | Branch | What you get | Default |
 |:-:|---|---|:-:|
-| 🔋 | [`charge-reminder`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/charge-reminder) | A daily reminder to charge the sock, only when it is needed. Being reworked on top of the merged Web Push. | Off |
+| 🔋 | [`charge-reminder`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/charge-reminder) | A daily reminder to charge the sock, only when it is needed. Sent to the devices that chose battery alerts. | Off |
 | 🖨️ | [`printable-report`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/printable-report) | `/report`: sleep, pulse rate, SpO₂ and alerts by day, ready to print. | On |
 | 📝 | [`more-care-events`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/more-care-events) | Care log on Today: diaper, medicine, bath, weight, notes. | On |
-| 🌙 | [`measurement-quality`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/measurement-quality) | Share of the night that was actually measured, on Tonight. | On |
 | 😴 | [`sleep-sessions`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/sleep-sessions) | One saved sleep summary per day, at `/api/sleep-days`. | On |
 | 💾 | [`database-backups`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/database-backups) | A verified copy of the database every day, keeping the newest N. | Off |
 | 💓 | [`heartbeat`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/heartbeat) | Pings an external monitor only while readings keep arriving. | Off |
-| 📤 | [`csv-export-endpoint`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/csv-export-endpoint) | Full-history CSV export, streamed, at `/api/export/readings.csv`. | On |
 | 🩺 | [`docker-healthcheck`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/docker-healthcheck) | `docker ps` shows when the dashboard stops answering. | On |
 | 📈 | [`prometheus-metrics`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/prometheus-metrics) | `/metrics` behind a token, a setup guide and a Grafana dashboard. | Off |
 
@@ -93,7 +91,6 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 | Branch | What it fixes |
 |---|---|
-| [`collector-resilience`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/collector-resilience) | The collector gives up on a hung connection after 20 s, keeps a reading when one value is unreadable, and backs off when Owlet rate limits. |
 | [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself. |
 | [`readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
 | [`challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge times without a time zone no longer break pages. |
