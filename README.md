@@ -9,7 +9,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ![11 features](https://img.shields.io/badge/features-11-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
-![9 fixes](https://img.shields.io/badge/fixes-9-8b5cf6?style=for-the-badge)
+![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
 ![optional features are off by default](https://img.shields.io/badge/optional_features-off_by_default-44403c?style=for-the-badge)
 
@@ -98,7 +98,6 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 | [`malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON get a 400, not a 500. |
 | [`oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Oversized page offsets and ids get a 422, not a 500. |
 | [`ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | The iOS Home Screen icon loads (it returned 404). |
-| [`package-static-files`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/package-static-files) | `pip install` ships the theme and icons. Now included in the original, so this branch is no longer needed. |
 | [`docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Desktop redirect script and two outdated docs. |
 
 ## How it was tested
