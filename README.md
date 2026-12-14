@@ -7,7 +7,8 @@
 **Push alerts, a printable report, a care log, backups and more.**<br>
 Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://github.com/pbozzay/owlet-dashboard), and offered back to it.
 
-![11 features](https://img.shields.io/badge/features-11-6d28d9?style=for-the-badge)
+![1 merged into the original](https://img.shields.io/badge/merged_into_the_original-1-15803d?style=for-the-badge)
+![10 features](https://img.shields.io/badge/features-10-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
 ![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
@@ -19,14 +20,16 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 > **Thank you, Paul.** Owlet Dashboard has been a real help to our family: a calm way to read a night, and a private home for data we care about. This fork is our way of giving something back.
 
+> ✅ **Web Push is now part of the original.** Paul reviewed it, polished the setup flow and merged it in [#19](https://github.com/pbozzay/owlet-dashboard/pull/19). Thank you for the care you put into it.
+
 ## What's new
 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://github.com/claroscuro24/owlet-dashboard/tree/feature/web-push-notifications"><img src="docs/fork/card-web-push.png" alt="Settings: push notifications and low-oxygen alerts for this device"></a><br>
-      <b>Push alerts, app closed</b><br>
-      Battery, sock off, Base Station power, and optional low-oxygen alerts. Per device.
+      <a href="https://github.com/pbozzay/owlet-dashboard/pull/19"><img src="docs/fork/card-web-push.png" alt="Settings: push notifications and low-oxygen alerts for this device, as first proposed"></a><br>
+      <b>Push alerts, app closed</b> · merged ✅<br>
+      Now in the original, with per-device choices. The image shows the first proposal.
     </td>
     <td width="33%" valign="top">
       <a href="https://github.com/claroscuro24/owlet-dashboard/tree/feature/printable-report"><img src="docs/fork/card-printable-report.png" alt="Printable report with a summary, one row per day and alerts grouped by day"></a><br>
@@ -58,18 +61,17 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
   </tr>
 </table>
 
-<sub>Every screenshot uses simulated data. Click one to open its branch.</sub>
+<sub>Every screenshot uses simulated data. Click one to open its branch or pull request.</sub>
 
 ## All branches
 
-`main` is identical to the original. Each change is **one commit on its own branch**, so each can become its own pull request. The proposal lives in [issue #18](https://github.com/pbozzay/owlet-dashboard/issues/18).
+`main` is identical to the original. Each change is **one commit on its own branch**, so each can become its own pull request. The first one, Web Push, was merged into the original in [#19](https://github.com/pbozzay/owlet-dashboard/pull/19).
 
 ### Features
 
 | | Branch | What you get | Default |
 |:-:|---|---|:-:|
-| 🔔 | [`web-push-notifications`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/web-push-notifications) | Push notifications that arrive with the dashboard closed: device alerts, a test button, optional low-oxygen alerts per device. | Off |
-| 🔋 | [`charge-reminder`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/charge-reminder) | A daily reminder to charge the sock, only when it is needed. | Off |
+| 🔋 | [`charge-reminder`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/charge-reminder) | A daily reminder to charge the sock, only when it is needed. Being reworked on top of the merged Web Push. | Off |
 | 🖨️ | [`printable-report`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/printable-report) | `/report`: sleep, pulse rate, SpO₂ and alerts by day, ready to print. | On |
 | 📝 | [`more-care-events`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/more-care-events) | Care log on Today: diaper, medicine, bath, weight, notes. | On |
 | 🌙 | [`measurement-quality`](https://github.com/claroscuro24/owlet-dashboard/tree/feature/measurement-quality) | Share of the night that was actually measured, on Tonight. | On |
@@ -103,7 +105,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 ## How it was tested
 
 - ✅ **Every branch passes the original test suite.** New behaviour has its own tests, each confirmed to fail when the change is removed.
-- 📱 **Web Push end to end** on an iPhone (Home Screen app) and in Chrome, from the Docker image, with a simulated sock.
+- 📱 **Web Push end to end** on a locked iPhone (Home Screen app) and in Chrome, with a simulated sock, including the merged revision.
 - 🖥️ **Interface changes** checked in a real browser against simulated data.
 - 📈 **Metrics** validated with `promtool`, scraped by Prometheus and charted in Grafana.
 - ⚠️ **Not tested:** Android, the Home Assistant guide on a live install, and the charge reminder on a phone.
