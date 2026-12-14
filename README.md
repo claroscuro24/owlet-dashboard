@@ -98,7 +98,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 | [`malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON get a 400, not a 500. |
 | [`oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Oversized page offsets and ids get a 422, not a 500. |
 | [`ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | The iOS Home Screen icon loads (it returned 404). |
-| [`package-static-files`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/package-static-files) | `pip install` now ships the theme and icons. |
+| [`package-static-files`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/package-static-files) | `pip install` ships the theme and icons. Now included in the original, so this branch is no longer needed. |
 | [`docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Desktop redirect script and two outdated docs. |
 
 ## How it was tested
