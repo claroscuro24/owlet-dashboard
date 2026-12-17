@@ -1523,6 +1523,31 @@ class ReadingStore:
             rows = await cursor.fetchall()
         return [self._row_to_care_event(row) for row in rows]
 
+    async def get_oxygen_on_before(
+        self, hours: int, account_ids: list[int]
+    ) -> list[dict[str, Any]]:
+        """The "O₂ on" mark still in effect when a window of `hours` starts, for
+        each account whose oxygen was on at that moment."""
+        await self.init()
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=int(hours))).isoformat()
+        marks = []
+        async with self._connect() as db:
+            for account_id in account_ids:
+                cursor = await db.execute(
+                    """
+                    SELECT id, account_id, at, kind, note, created_at, method, amount_ml, duration_min
+                    FROM care_events
+                    WHERE account_id = ? AND at < ? AND kind IN ('O₂ on', 'O₂ off')
+                    ORDER BY at DESC, id DESC LIMIT 1
+                    """,
+                    (account_id, cutoff),
+                )
+                row = await cursor.fetchone()
+                mark = self._row_to_care_event(row) if row else None
+                if mark and mark["kind"] == "O₂ on":
+                    marks.append(mark)
+        return marks
+
     async def delete_care_event(
         self,
         event_id: int,

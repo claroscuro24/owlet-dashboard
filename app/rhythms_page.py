@@ -285,7 +285,7 @@ RHYTHMS_SCRIPTS = """<script>
         else out.push({ start: t0, end: mark.t });   // 'off' whose 'on' predates the window
       }
       if (openStart != null) out.push({ start: openStart, end: t1 });
-      return out.filter(iv => iv.end > iv.start);
+      return out.map(iv => ({ start: Math.max(iv.start, t0), end: iv.end })).filter(iv => iv.end > iv.start);
     }
     const onO2At = (ivs, t) => ivs.some(iv => t >= iv.start && t <= iv.end);
 
@@ -1043,7 +1043,8 @@ RHYTHMS_SCRIPTS = """<script>
         ]);
         rollups = r30.rollups || [];
         bucketCache.set(DEFAULT_BUCKET, rollups);
-        careEvents = (ev.events || []).map(e => ({ ...e, t: Date.parse(e.at) }));
+        // oxygen_on_before: oxygen switched on before this window and not off since
+        careEvents = (ev.events || []).concat(ev.oxygen_on_before || []).map(e => ({ ...e, t: Date.parse(e.at) }));
         challenges = ch.items || [];
         const account = window.owletSelectedFrom(accounts.accounts || []);
         const prefs = (account && account.dashboard_preferences) || {};

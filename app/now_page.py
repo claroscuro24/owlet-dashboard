@@ -583,7 +583,8 @@ NOW_SCRIPTS = """<script src="/insights.js"></script>
     async function loadEvents() {
       try {
         const data = await window.owletFetch('/api/events?hours=336&limit=2000').then(r => r.json());
-        careEvents = (data.events || []).map(e => ({ ...e, x: Date.parse(e.at) }));
+        // oxygen_on_before: oxygen switched on before this window and not off since
+        careEvents = (data.events || []).concat(data.oxygen_on_before || []).map(e => ({ ...e, x: Date.parse(e.at) }));
         computeO2();
         if (!gesture) renderCharts();
       } catch (error) { /* non-fatal */ }
