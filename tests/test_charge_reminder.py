@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -142,3 +143,34 @@ async def test_reminder_time_preference_is_validated(app_bundle):
     assert save("18:30") == "18:30"
     assert save("6pm") == "18:30"      # rejected: previous value kept
     assert save(None) is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_save_is_tried_again_the_same_evening(bundle, monkeypatch):  # noqa: F811
+    _user, account, _client = await owner_with_device(bundle)
+    poller = await _arm(bundle, account)
+    save, calls = bundle["store"].insert_custom_notification, []
+
+    async def busy_once(**kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return await save(**kwargs)
+
+    monkeypatch.setattr(bundle["store"], "insert_custom_notification", busy_once)
+    with pytest.raises(sqlite3.OperationalError):
+        await poller._maybe_remind_to_charge()
+    await poller._maybe_remind_to_charge()
+    assert len(await _reminders(bundle, account)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_restart_does_not_send_the_same_reminder_again(bundle, monkeypatch):  # noqa: F811
+    _user, account, _client = await owner_with_device(bundle)
+    announced = []
+    for _ in range(2):  # the second poller is the one after a restart
+        poller = await _arm(bundle, account)
+        monkeypatch.setattr(poller, "_announce", lambda events: announced.extend(events))
+        await poller._maybe_remind_to_charge()
+    assert len(announced) == 1
+    assert len(await _reminders(bundle, account)) == 1

@@ -1434,11 +1434,12 @@ class ReadingStore:
         message: str,
         heart_rate: float | None = None,
         oxygen_saturation: float | None = None,
-    ) -> None:
+    ) -> bool:
+        """True if it was added, False if the same notification was already there."""
         await self.init()
         moment = recorded_at.isoformat() if hasattr(recorded_at, "isoformat") else str(recorded_at)
         async with self._connect() as db:
-            await db.execute(
+            cursor = await db.execute(
                 """
                 INSERT OR IGNORE INTO notifications (
                     account_id, device_serial, recorded_at, event_type, severity,
@@ -1449,6 +1450,7 @@ class ReadingStore:
                  heart_rate, oxygen_saturation),
             )
             await db.commit()
+            return cursor.rowcount > 0
 
     async def create_care_event(
         self,

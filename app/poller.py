@@ -313,10 +313,9 @@ class Poller:
             # Nothing to say right now; keep checking until the window closes,
             # in case the sock comes off the charger low or reconnects.
             return
-        self._last_charge_reminder_key = fire_key
         title = "Charge the sock before tonight"
         message = f"Battery is at {latest.battery:.0f}% and the sock is not on its charger."
-        await self.store.insert_custom_notification(
+        is_new = await self.store.insert_custom_notification(
             account_id=self.account_id,
             device_serial=latest.device_serial,
             recorded_at=fire_key,
@@ -325,6 +324,10 @@ class Poller:
             title=title,
             message=message,
         )
+        # Only once it is saved: a failed write is tried again on the next tick.
+        self._last_charge_reminder_key = fire_key
+        if not is_new:
+            return  # already sent tonight, before a restart
         self._announce([
             NotificationEvent(
                 device_serial=latest.device_serial,
