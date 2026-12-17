@@ -899,3 +899,38 @@ async def test_charger_and_opt_out_cancel_queued_interruption(bundle):
     assert phone.post(path, json={"endpoint": ENDPOINT, "monitoring": False}).status_code == 200
     await bundle["push"].drain()
     assert bundle["transport"].sent == []
+
+
+@pytest.mark.asyncio
+async def test_unreachable_devices_do_not_hold_up_anyone_else(bundle):
+    """Stuck pushes of one account must delay neither its other devices nor other accounts."""
+    _stuck, stuck_account, stuck_client = await owner_with_device(
+        bundle, email="stuck@example.test", endpoint=ENDPOINT + "-stuck"
+    )
+    second = stuck_client.post("/api/push/subscribe", json={"endpoint": ENDPOINT + "-fine", "keys": KEYS})
+    assert second.status_code == 200
+    _other, other_account, _client = await owner_with_device(
+        bundle, email="other@example.test", endpoint=ENDPOINT + "-other"
+    )
+    service, sent = bundle["push"], []
+
+    async def transport(subscription, payload, *, ttl):
+        if subscription["endpoint"].endswith("-stuck"):
+            await asyncio.Event().wait()
+        sent.append((subscription["endpoint"].rsplit("-", 1)[1], json.loads(payload)["tag"]))
+
+    service.transport = transport
+    worker = asyncio.create_task(service.run())
+    try:
+        for account in (stuck_account, other_account):
+            started = await bundle["store"].insert_reading(
+                reading(NOW, low_battery=True), account_id=account["id"]
+            )
+            service.enqueue(account["id"], started)
+        async with asyncio.timeout(5):
+            while len(sent) < 2:
+                await asyncio.sleep(0.01)
+        assert sorted(sent) == [("fine", "owlet-low_battery"), ("other", "owlet-low_battery")]
+    finally:
+        worker.cancel()
+        await asyncio.wait_for(asyncio.gather(worker, return_exceptions=True), 5)
