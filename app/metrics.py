@@ -19,6 +19,8 @@ CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 MIN_TOKEN_LENGTH = 20
 # Older than this, a reading no longer describes "now".
 FRESH_SECONDS = 300
+# Owlet stamps readings with its own clock, which can run slightly ahead of ours.
+CLOCK_SKEW_SECONDS = 30
 
 # (metric, help, attribute, needs the sock to be on and reporting vitals, multiplier)
 _GAUGES = (
@@ -79,7 +81,7 @@ def render_metrics(
     fresh = {
         account: reading
         for account, reading in readings.items()
-        if 0 <= (now - reading.recorded_at).total_seconds() <= FRESH_SECONDS
+        if -CLOCK_SKEW_SECONDS <= (now - reading.recorded_at).total_seconds() <= FRESH_SECONDS
     }
     for name, text, attribute, needs_vitals, multiplier in _GAUGES:
         samples = []

@@ -103,3 +103,16 @@ async def test_endpoint_needs_the_token_and_serves_every_linked_account(tmp_path
     assert samples[f'owlet_heart_rate_bpm{{account="{one["id"]}"}}'] == "123"   # the newest reading
     assert samples["owlet_linked_accounts"] == "1"
     assert "example.test" not in response.text and f'account="{gone["id"]}"' not in response.text
+
+
+def test_a_reading_stamped_slightly_ahead_of_this_clock_is_still_current():
+    now = datetime(2026, 3, 9, 20, tzinfo=UTC)
+
+    def rendered(ahead):
+        reading = OwletReading(
+            device_serial="SIM-1", recorded_at=now + timedelta(seconds=ahead), heart_rate=120, oxygen_saturation=97
+        )
+        return render_metrics(latest={1: reading}, collecting=True, version="1", now=now)
+
+    assert 'owlet_heart_rate_bpm{account="1"} 120' in rendered(5)
+    assert "owlet_heart_rate_bpm{" not in rendered(120)
