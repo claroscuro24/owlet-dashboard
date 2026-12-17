@@ -13,7 +13,9 @@ the evening report already uses for naps; a run crossing midnight is split
 there and counts on each side if that part is long enough.
 
 Past days are recomputed when their reading count changes, which is what a
-history backfill does. Today is always computed live and never stored.
+history backfill does, or when what the day is made of does: its bounds (the
+account's time zone) or the oxygen challenges inside it. Today is always
+computed live and never stored.
 """
 
 from __future__ import annotations
@@ -96,6 +98,18 @@ def summarize_day(readings: list[OwletReading], start: datetime, end: datetime) 
     return totals
 
 
+def day_basis(start: datetime, end: datetime, challenges: list[tuple[datetime, datetime]]) -> str:
+    """What a day's totals depend on besides its readings. Challenges are cut to
+    the day, so one that is still open does not keep changing past days."""
+    limit = end + _LOOKAHEAD
+    inside = sorted(
+        (max(first, start).astimezone(UTC).isoformat(), min(last, limit).astimezone(UTC).isoformat())
+        for first, last in challenges
+        if first <= limit and last >= start
+    )
+    return "|".join([start.isoformat(), end.isoformat(), *(f"{first}/{last}" for first, last in inside)])
+
+
 class SleepDays:
     def __init__(self, store: ReadingStore):
         self.store = store
@@ -112,6 +126,7 @@ class SleepDays:
                     day TEXT NOT NULL,
                     version INTEGER NOT NULL,
                     readings INTEGER NOT NULL,
+                    basis TEXT NOT NULL DEFAULT '',
                     sleep_seconds INTEGER NOT NULL,
                     light_sleep_seconds INTEGER NOT NULL,
                     deep_sleep_seconds INTEGER NOT NULL,
@@ -123,6 +138,9 @@ class SleepDays:
                     PRIMARY KEY (account_id, day)
                 )
             """)
+            columns = {row[1] for row in await (await db.execute("PRAGMA table_info(sleep_days_v1)")).fetchall()}
+            if "basis" not in columns:  # saved by an earlier build: those days are recomputed
+                await db.execute("ALTER TABLE sleep_days_v1 ADD COLUMN basis TEXT NOT NULL DEFAULT ''")
             await db.execute("""
                 CREATE TRIGGER IF NOT EXISTS delete_account_sleep_days_v1
                 AFTER DELETE ON accounts
@@ -161,13 +179,15 @@ class SleepDays:
             return 0
         first = max(first, today - timedelta(days=MAX_DAYS))
         saved = await self._saved(account_id)
+        challenges = await self.store.get_oxygen_challenge_intervals(account_id=account_id)
         written = 0
         day = first
         while day < today:
             start, end = day_bounds(day, tz)
             count = await self._count(account_id, start, end)
-            if saved.get(day.isoformat()) != (VERSION, count):
-                await self._write(account_id, day, count, await self._compute(account_id, start, end))
+            basis = day_basis(start, end, challenges)
+            if saved.get(day.isoformat()) != (VERSION, count, basis):
+                await self._write(account_id, day, count, basis, await self._compute(account_id, start, end))
                 written += 1
                 await asyncio.sleep(0)  # a long first catch-up must not hog the loop
             day += timedelta(days=1)
@@ -175,7 +195,8 @@ class SleepDays:
 
     async def read(self, account: dict[str, Any], days: int, now: datetime) -> list[dict[str, Any]]:
         """The last ``days`` local days, oldest first. Saved days come from the
-        table; today (and any day not saved yet) is computed from readings."""
+        table; today, and any day not saved as it stands now, is computed from
+        readings."""
         await self._ensure()
         account_id = int(account["id"])
         tz = account_timezone(account.get("dashboard_preferences") or {})
@@ -184,19 +205,23 @@ class SleepDays:
         async with self.store._connect() as db:
             cursor = await db.execute(
                 f"""
-                SELECT day, {', '.join(_FIELDS)} FROM sleep_days_v1
+                SELECT day, basis, {', '.join(_FIELDS)} FROM sleep_days_v1
                 WHERE account_id = ? AND version = ? AND day >= ?
                 """,
                 (account_id, VERSION, wanted[0].isoformat()),
             )
-            stored = {row[0]: dict(zip(_FIELDS, row[1:], strict=True)) for row in await cursor.fetchall()}
+            stored = {
+                (row[0], row[1]): dict(zip(_FIELDS, row[2:], strict=True)) for row in await cursor.fetchall()
+            }
+        challenges = await self.store.get_oxygen_challenge_intervals(account_id=account_id)
         out = []
         for day in wanted:
             key = day.isoformat()
-            if day != today and key in stored:
-                out.append({"day": key, "account_id": account_id, "complete": True, **stored[key]})
-                continue
             start, end = day_bounds(day, tz)
+            saved = stored.get((key, day_basis(start, end, challenges)))
+            if day != today and saved is not None:
+                out.append({"day": key, "account_id": account_id, "complete": True, **saved})
+                continue
             totals = await self._compute(account_id, start, min(end, now) if day == today else end)
             out.append({"day": key, "account_id": account_id, "complete": day != today, **totals})
         return out
@@ -229,23 +254,25 @@ class SleepDays:
             moment = moment.replace(tzinfo=UTC)
         return moment.astimezone(tz).date()
 
-    async def _saved(self, account_id: int) -> dict[str, tuple[int, int]]:
+    async def _saved(self, account_id: int) -> dict[str, tuple[int, int, str]]:
         async with self.store._connect() as db:
             cursor = await db.execute(
-                "SELECT day, version, readings FROM sleep_days_v1 WHERE account_id = ?", (account_id,)
+                "SELECT day, version, readings, basis FROM sleep_days_v1 WHERE account_id = ?", (account_id,)
             )
-            return {row[0]: (int(row[1]), int(row[2])) for row in await cursor.fetchall()}
+            return {row[0]: (int(row[1]), int(row[2]), str(row[3])) for row in await cursor.fetchall()}
 
-    async def _write(self, account_id: int, day: date, count: int, totals: dict[str, int]) -> None:
+    async def _write(
+        self, account_id: int, day: date, count: int, basis: str, totals: dict[str, int]
+    ) -> None:
         async with self.store._connect() as db:
             await db.execute(
                 f"""
                 INSERT OR REPLACE INTO sleep_days_v1
-                    (account_id, day, version, readings, {', '.join(_FIELDS)}, computed_at)
-                VALUES (?, ?, ?, ?, {', '.join('?' for _ in _FIELDS)}, ?)
+                    (account_id, day, version, readings, basis, {', '.join(_FIELDS)}, computed_at)
+                VALUES (?, ?, ?, ?, ?, {', '.join('?' for _ in _FIELDS)}, ?)
                 """,
                 (
-                    account_id, day.isoformat(), VERSION, count,
+                    account_id, day.isoformat(), VERSION, count, basis,
                     *(totals[name] for name in _FIELDS), datetime.now(UTC).isoformat(),
                 ),
             )

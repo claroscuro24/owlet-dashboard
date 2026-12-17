@@ -120,7 +120,7 @@ async def test_finished_days_are_saved_once_and_today_is_not(app_bundle):
     # Even a stray saved row for today must not hide readings still arriving.
     with sqlite3.connect(store.db_path) as db:
         db.execute(
-            "INSERT INTO sleep_days_v1 VALUES (?, '2026-03-11', 1, 0, 0, 0, 0, 0, 0, 0, 0, 'x')",
+            "INSERT INTO sleep_days_v1 VALUES (?, '2026-03-11', 1, 0, '', 0, 0, 0, 0, 0, 0, 0, 'x')",
             (account["id"],),
         )
     days = await sleep_days.read(account, 3, now)
@@ -185,3 +185,62 @@ async def test_api_is_scoped_to_the_signed_in_user_and_cleans_up_with_the_accoun
         db.execute("DELETE FROM accounts WHERE id = ?", (theirs["id"],))
         left = db.execute("SELECT COUNT(*) FROM sleep_days_v1 WHERE account_id = ?", (theirs["id"],)).fetchone()[0]
     assert left == 0
+
+
+@pytest.mark.asyncio
+async def test_an_oxygen_challenge_on_a_saved_day_is_left_out_at_once(app_bundle):
+    _app, store, auth_store = app_bundle
+    _user, _session, account = await _account(store, auth_store)
+    now = END + timedelta(hours=10)
+    start = START + timedelta(hours=1)
+    await _insert(store, account, minute_run(start, 121, "8"))
+    sleep_days = SleepDays(store)
+    await sleep_days.refresh(now)
+
+    async def slept():
+        return (await sleep_days.read(account, 2, now))[0]["sleep_seconds"]
+
+    assert await slept() == 7200
+    challenge = await store.create_oxygen_challenge(
+        start_time=start, end_time=start + timedelta(minutes=60), account_id=account["id"]
+    )
+    during = await slept()                                               # before any refresh
+    assert during < 7200
+    assert await sleep_days.refresh(now) == 1
+    assert _saved(store) == [("2026-03-09", 121, during)]
+    assert await sleep_days.refresh(now) == 0
+
+    await store.delete_oxygen_challenge(challenge["id"])
+    assert await slept() == 7200
+    assert await sleep_days.refresh(now) == 1
+    assert _saved(store) == [("2026-03-09", 121, 7200)]
+
+
+@pytest.mark.asyncio
+async def test_an_open_challenge_does_not_rewrite_finished_days_forever(app_bundle):
+    _app, store, auth_store = app_bundle
+    _user, _session, account = await _account(store, auth_store)
+    now = END + timedelta(hours=10)
+    await _insert(store, account, minute_run(START + timedelta(hours=1), 31, "8"))
+    await _insert(store, account, minute_run(END + timedelta(hours=1), 31, "8"))
+    await store.create_oxygen_challenge(start_time=START + timedelta(hours=20), account_id=account["id"])
+    sleep_days = SleepDays(store)
+    assert await sleep_days.refresh(now) == 1
+    await _insert(store, account, minute_run(END + timedelta(hours=2), 31, "8"))   # its end moves on
+    assert await sleep_days.refresh(now) == 0
+
+
+@pytest.mark.asyncio
+async def test_days_saved_before_the_basis_column_are_recomputed(app_bundle):
+    _app, store, auth_store = app_bundle
+    _user, _session, account = await _account(store, auth_store)
+    now = END + timedelta(hours=10)
+    await _insert(store, account, minute_run(START + timedelta(hours=1), 31, "8"))
+    await SleepDays(store).refresh(now)
+    with sqlite3.connect(store.db_path) as db:
+        db.execute("ALTER TABLE sleep_days_v1 DROP COLUMN basis")
+        db.execute("UPDATE sleep_days_v1 SET sleep_seconds = 1")
+    later = SleepDays(store)
+    assert (await later.read(account, 2, now))[0]["sleep_seconds"] == 1800
+    assert await later.refresh(now) == 1
+    assert _saved(store) == [("2026-03-09", 31, 1800)]
