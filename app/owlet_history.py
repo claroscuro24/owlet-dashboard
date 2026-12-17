@@ -412,7 +412,8 @@ async def backfill_account(
         sleep.append(await client.sleep(start, stop))
         if i < len(chunks) - 1:
             await pause()
-    minutes = history_minutes(vitals, sleep)
+    # A year of minutes takes seconds to merge; keep that off the polling loop.
+    minutes = await asyncio.to_thread(history_minutes, vitals, sleep)
     if not minutes:
         return BackfillResult(0, False)
     margin = timedelta(seconds=MINUTE)
