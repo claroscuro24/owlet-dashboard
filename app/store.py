@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Iterable
 from datetime import datetime, timedelta, timezone
@@ -115,6 +116,11 @@ def snapshot_signature(raw: dict[str, Any]) -> str:
             }
         static[key] = value
     return json.dumps(static, sort_keys=True, default=str)
+
+
+# History imports write in batches this size, pausing between them.
+HISTORY_BATCH_ROWS = 1000
+HISTORY_BATCH_PAUSE_SECONDS = 0.02   # lets a waiting live reading take the write lock
 
 
 class ReadingStore:
@@ -921,10 +927,23 @@ class ReadingStore:
         self, account_id: int, device_serial: str, minutes: Iterable[Any], *, profile_id: str | None = None
     ) -> int:
         """Upsert backfilled minutes (app.owlet_history.HistoryMinute); returns rows written.
-        A live reading at the same timestamp is never overwritten."""
+        A live reading at the same timestamp is never overwritten.
+
+        Written in short transactions: a first import can hold a year of minutes,
+        and one long write lock would make live readings time out and be lost."""
         await self.init()
-        if not minutes:
-            return 0
+        minutes = list(minutes)
+        written = 0
+        for start in range(0, len(minutes), HISTORY_BATCH_ROWS):
+            written += await self._upsert_history_batch(
+                account_id, device_serial, minutes[start:start + HISTORY_BATCH_ROWS], profile_id
+            )
+            await asyncio.sleep(HISTORY_BATCH_PAUSE_SECONDS)
+        return written
+
+    async def _upsert_history_batch(
+        self, account_id: int, device_serial: str, minutes: list[Any], profile_id: str | None
+    ) -> int:
         async with self._connect() as db:
             await db.execute("BEGIN IMMEDIATE")
             if profile_id is not None:
