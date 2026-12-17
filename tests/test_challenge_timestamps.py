@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -73,3 +75,39 @@ async def test_a_challenge_already_stored_without_an_offset_no_longer_breaks_the
             ("2026-07-02T00:10:00", "2026-07-02T00:30:00", challenge["id"]),
         )
     assert {path: signed_in.get(path).status_code for path in DASHBOARD_APIS} == dict.fromkeys(DASHBOARD_APIS, 200)
+
+
+@pytest.mark.asyncio
+async def test_a_year_typed_with_two_digits_is_rejected(signed_in):
+    for start in ("0026-07-02T00:10:00Z", "0001-01-01T00:00:00+14:00", "9999-12-31T23:00:00-14:00"):
+        assert signed_in.post("/api/oxygen-challenges", json={"start_time": start}).status_code == 400
+    good = signed_in.post("/api/oxygen-challenges", json={"start_time": "2026-07-02T00:10:00Z"}).json()
+    url = f"/api/oxygen-challenges/{good['id']}"
+    for field in ("start_time", "end_time"):
+        assert signed_in.patch(url, json={field: "0026-07-02T00:20:00Z"}).status_code == 400
+    assert signed_in.get(url).json()["start_time"] == good["start_time"]
+
+
+@pytest.mark.asyncio
+async def test_a_challenge_already_stored_with_a_two_digit_year_can_be_seen_and_deleted(signed_in, tmp_path):
+    with sqlite3.connect(tmp_path / "owlet.sqlite3") as db:
+        db.execute(
+            "INSERT INTO oxygen_challenges (account_id, start_time, label, notes) VALUES (1, ?, 'x', '')",
+            ("0026-07-02T00:10:00+00:00",),
+        )
+    for path in DASHBOARD_APIS:
+        assert signed_in.get(path).status_code == 200
+    listed = signed_in.get("/api/oxygen-challenges").json()["items"]
+    assert len(listed) == 1
+    assert signed_in.delete(f"/api/oxygen-challenges/{listed[0]['id']}").status_code == 200
+    assert signed_in.get("/api/summary?hours=24").status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_odd_account_ids_and_extreme_moments_are_not_server_errors(signed_in):
+    body = {"start_time": "2026-07-02T00:10:00Z", "account_id": "²"}  # str.isdigit() accepts a superscript 2
+    assert signed_in.post("/api/oxygen-challenges", json=body).status_code < 500
+    event = {"kind": "Feeding", "at": "2026-07-02T00:10:00Z", "account_id": "²"}
+    assert signed_in.post("/api/events", json=event).status_code < 500
+    for around in ("0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z"):
+        assert signed_in.get("/api/readings/window", params={"around": around}).status_code == 400
