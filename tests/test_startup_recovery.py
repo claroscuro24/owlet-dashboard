@@ -1,3 +1,5 @@
+import asyncio
+import threading
 import time
 
 import aiohttp
@@ -10,8 +12,10 @@ from pyowletapi.exceptions import (
 )
 
 import app.main as main_module
+import app.poller as poller_module
 from app.auth_store import AuthStore
 from app.main import create_app
+from app.owlet_client import OwletClient
 from app.store import ReadingStore
 from tests.conftest import make_user
 from tests.conftest import test_settings as make_settings
@@ -156,3 +160,137 @@ async def test_a_rejected_login_still_asks_to_sign_in_again(tmp_path, monkeypatc
 
     _boot(store, auth, monkeypatch, rejected)
     assert (await store.get_account(account["id"]))["status"] == "needs_reauth"
+
+
+class _RunningPoller(_FakePoller):
+    started = []
+    interval_seconds = 30
+
+    def __init__(self, account_id, origin):
+        self.account_id, self.origin, self.running = account_id, origin, False
+
+    def start(self):
+        self.running = True
+        _RunningPoller.started.append(self)
+
+    async def stop(self):
+        self.running = False
+
+
+class _LinkClient(_FakeClient):
+    tokens = {"api_token": "new-api", "expiry": 9999999999.0, "refresh": "new-refresh"}
+
+    def __init__(self, *_args, **_kwargs):
+        pass
+
+    async def connect(self):
+        pass
+
+    def discard_password(self):
+        pass
+
+    async def read_once(self):
+        raise NotImplementedError
+
+
+async def _act_while_waiting_for_the_network(tmp_path, monkeypatch, action, *, mid_attempt):
+    """Boot offline, let the owner act while the start is being retried, then
+    bring the network back. Returns the collectors left running."""
+    store = ReadingStore(tmp_path / "owlet.sqlite3")
+    auth = AuthStore(store.db_path)
+    await store.init()
+    user, session = await make_user(auth, "parent@example.test")
+    account = await store.create_account(
+        email="sock@example.test", user_id=user["id"], api_token="api-token",
+        api_token_expiry=9999999999.0, refresh_token="old-refresh", status="active",
+    )
+    online, attempts = threading.Event(), []
+
+    async def factory(*, store, account, **_kwargs):
+        attempts.append(account["id"])
+        if len(attempts) == 1 or not mid_attempt and not online.is_set():
+            raise aiohttp.ClientConnectionError("Temporary failure in name resolution")
+        while not online.is_set():  # a login under way on a slow network
+            await asyncio.sleep(0.01)
+        await store.update_account_tokens(
+            int(account["id"]), api_token="api-token", api_token_expiry=9999999999.0,
+            refresh_token=account["refresh_token"], status="active",
+        )
+        return _RunningPoller(int(account["id"]), "retry"), _FakeClient()
+
+    async def no_profiles(*_args, **_kwargs):
+        return None
+
+    _RunningPoller.started = []
+    monkeypatch.setattr(main_module, "create_account_poller", factory)
+    monkeypatch.setattr(main_module, "START_RETRY_SECONDS", 0.02)
+    monkeypatch.setattr(main_module, "START_RETRY_MAX_SECONDS", 0.02)
+    monkeypatch.setattr(main_module, "OwletClient", _LinkClient)
+    monkeypatch.setattr(main_module, "Poller", lambda **kw: _RunningPoller(kw["account_id"], "link"))
+    monkeypatch.setattr(main_module, "sync_profiles", no_profiles)
+    app = create_app(store=store, settings=make_settings(history_backfill=False), auth_store=auth)
+    with TestClient(app) as client:
+        client.cookies.set("owlet_session", session)
+        deadline = time.monotonic() + 5
+        while len(attempts) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert len(attempts) >= 2
+        assert action(client, account["id"]).status_code == 200
+        online.set()
+        time.sleep(0.2)
+        running = [(p.account_id, p.origin) for p in _RunningPoller.started if p.running]
+    assert not any(p.running for p in _RunningPoller.started)  # shutdown stops every collector
+    return store, account["id"], running
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mid_attempt", [False, True])
+async def test_disconnecting_while_the_start_is_retried_stays_disconnected(tmp_path, monkeypatch, mid_attempt):
+    store, account_id, running = await _act_while_waiting_for_the_network(
+        tmp_path, monkeypatch, lambda c, i: c.post(f"/api/accounts/{i}/disconnect"), mid_attempt=mid_attempt
+    )
+    assert running == []
+    account = await store.get_account(account_id)
+    assert (account["status"], account["refresh_token"]) == ("disconnected", None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mid_attempt", [False, True])
+async def test_unlinking_while_the_start_is_retried_starts_no_collector(tmp_path, monkeypatch, mid_attempt):
+    store, _account_id, running = await _act_while_waiting_for_the_network(
+        tmp_path, monkeypatch, lambda c, i: c.delete(f"/api/accounts/{i}"), mid_attempt=mid_attempt
+    )
+    assert running == []
+    assert await store.list_accounts() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mid_attempt", [False, True])
+async def test_relinking_while_the_start_is_retried_leaves_one_collector(tmp_path, monkeypatch, mid_attempt):
+    store, account_id, running = await _act_while_waiting_for_the_network(
+        tmp_path, monkeypatch,
+        lambda c, _i: c.post("/api/accounts", json={"email": "sock@example.test", "password": "x"}),
+        mid_attempt=mid_attempt,
+    )
+    assert running == [(account_id, "link")]
+    assert (await store.get_account(account_id))["refresh_token"] == "new-refresh"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_start_closes_its_connection(monkeypatch):
+    made = []
+
+    class Client(OwletClient):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            made.append(self)
+
+        async def connect(self):
+            raise aiohttp.ClientConnectionError("down")
+
+    monkeypatch.setattr(poller_module, "OwletClient", Client)
+    with pytest.raises(aiohttp.ClientConnectionError):
+        await poller_module.create_account_poller(
+            store=None, account={"id": 1, "api_token": "a", "refresh_token": "r"}, interval_seconds=30
+        )
+    assert made[0].api.session.closed

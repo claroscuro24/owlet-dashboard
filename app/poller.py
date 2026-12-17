@@ -378,16 +378,20 @@ async def create_account_poller(
         api_token_expiry=account.get("api_token_expiry"),
         refresh_token=account.get("refresh_token"),
     )
-    await client.connect()
-    client.discard_password()
-    await store.update_account_tokens(
-        int(account["id"]),
-        api_token=client.tokens.get("api_token"),
-        api_token_expiry=client.tokens.get("expiry"),
-        refresh_token=client.tokens.get("refresh"),
-        status="active",
-    )
-    await sync_profiles(store, int(account["id"]), client)
+    try:
+        await client.connect()
+        client.discard_password()
+        await store.update_account_tokens(
+            int(account["id"]),
+            api_token=client.tokens.get("api_token"),
+            api_token_expiry=client.tokens.get("expiry"),
+            refresh_token=client.tokens.get("refresh"),
+            status="active",
+        )
+        await sync_profiles(store, int(account["id"]), client)
+    except BaseException:  # a cancelled attempt must not leave its connection open either
+        await client.close()
+        raise
     poller = Poller(
         store=store,
         read_once=client.read_once,

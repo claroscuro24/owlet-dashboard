@@ -197,6 +197,19 @@ def create_app(
     rollup_cache: dict[tuple, tuple[float, dict]] = {}
     rhythm_rollups = RhythmRollups(store)
 
+    # Accounts still waiting to start after a failed boot, one task each.
+    start_retries: dict[int, asyncio.Task] = {}
+
+    async def stop_start_retry(account_id: int) -> None:
+        """Call before changing an account's login. Otherwise an attempt already
+        under way could revive a login the user just removed, or start a second
+        collector next to a new one."""
+        task = start_retries.pop(account_id, None)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await store.init()
@@ -213,7 +226,9 @@ def create_app(
         # When the desktop app is pointed at a remote server it's a pure viewer —
         # a local collector here would just fight the remote for the Owlet token.
         remote_mode = bool(settings.desktop_mode and _read_desktop_config(settings).get("backend"))
-        retry_task: asyncio.Task | None = None
+        if start_poller:  # linking, disconnecting and unlinking work on these same lists
+            state["pollers"] = pollers
+            state["clients"] = clients
 
         async def start_account(account: dict[str, object], *, first_try: bool = True) -> bool:
             """True once this account needs no further attempt: it is collecting,
@@ -249,19 +264,25 @@ def create_app(
             poller.start()
             pollers.append(poller)
             clients.append(client)
-            state["pollers"] = pollers
-            state["clients"] = clients
             logger.info("Owlet poller started for account_id=%s", account.get("id"))
             return True
 
-        async def retry_starts(waiting: list[dict[str, object]]) -> None:
-            """Keep trying the accounts that could not start for a passing reason
+        async def retry_start(account_id: int) -> None:
+            """Keep trying an account that could not start for a passing reason
             (no network yet, an Owlet outage), so collection resumes on its own."""
             delay = START_RETRY_SECONDS
-            while waiting:
+            while True:
                 await asyncio.sleep(delay)
-                waiting = [account for account in waiting if not await start_account(account, first_try=False)]
                 delay = min(delay * 2, START_RETRY_MAX_SECONDS)
+                try:
+                    # Read again each time: its settings may have changed meanwhile.
+                    account = await store.get_account(account_id)
+                    if await start_account(account, first_try=False):
+                        return
+                except KeyError:
+                    return
+                except Exception:
+                    logger.exception("Retrying the Owlet poller failed for account_id=%s", account_id)
         if start_poller and not remote_mode:
             accounts = await store.list_accounts()
             token_accounts = [
@@ -271,9 +292,10 @@ def create_app(
                 or account.get("owlet_password")
             ]
             if token_accounts:
-                waiting = [account for account in token_accounts if not await start_account(account)]
-                if waiting:
-                    retry_task = asyncio.create_task(retry_starts(waiting))
+                for account in token_accounts:
+                    if not await start_account(account):
+                        account_id = int(account["id"])
+                        start_retries[account_id] = asyncio.create_task(retry_start(account_id))
             elif settings.has_owlet_credentials:
                 try:
                     accounts_list = await store.list_accounts()
@@ -306,9 +328,6 @@ def create_app(
                     logger.exception("Could not start Owlet poller")
             else:
                 logger.warning("No Owlet token account or OWLET_EMAIL/OWLET_PASSWORD set; dashboard will show stored data only")
-            if pollers:
-                state["pollers"] = pollers
-                state["clients"] = clients
         rollup_task = asyncio.create_task(rhythm_rollups.run()) if start_poller and not remote_mode else None
         # Sending runs in its own task so a slow push service never touches polling.
         push_task = asyncio.create_task(push.run(), name="owlet-web-push") if push.available else None
@@ -321,11 +340,12 @@ def create_app(
                     await push_task
             if desktop_sample is not None:
                 await desktop_sample.close()
-            for task in (retry_task, rollup_task):
-                if task is not None:
-                    task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await task
+            for account_id in list(start_retries):
+                await stop_start_retry(account_id)
+            if rollup_task is not None:
+                rollup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await rollup_task
             for poller in pollers:
                 await poller.stop()
             for client in clients:
@@ -654,6 +674,7 @@ def create_app(
             )
             if existing is not None:
                 account_id = int(existing["id"])
+                await stop_start_retry(account_id)
                 await store.update_account_tokens(
                     account_id,
                     api_token=client.tokens.get("api_token"),
@@ -729,6 +750,7 @@ def create_app(
         of its stored history. Irreversible — the UI gates it behind a
         typed confirmation."""
         await _scope(user, account_id)  # 404s unless the user owns it
+        await stop_start_retry(account_id)
         live = state.setdefault("pollers", [])  # type: ignore[union-attr]
         for poller in [p for p in live if getattr(p, "account_id", None) == account_id]:
             await poller.stop()
@@ -746,6 +768,7 @@ def create_app(
         login, but keep all collected history. Non-destructive — re-linking the
         same login reactivates this account with its data intact."""
         await _scope(user, account_id)  # 404s unless the user owns it
+        await stop_start_retry(account_id)
         live = state.setdefault("pollers", [])  # type: ignore[union-attr]
         for poller in [p for p in live if getattr(p, "account_id", None) == account_id]:
             await poller.stop()
