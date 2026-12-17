@@ -858,6 +858,17 @@ RHYTHMS_SCRIPTS = """<script>
       return minutes;
     }
 
+    // Split by date, not by row count: time without readings has no rows, so the
+    // last 336 half-hours can reach well past one week.
+    function weeklyOxygen(rollups) {
+      const rows = rollups.filter(r => r.avg_oxygen_saturation != null)
+        .map(r => ({ t: Date.parse(r.bucket_start), o2: r.avg_oxygen_saturation }));
+      if (!rollups.length) return { o2Week: null, o2Prior: null };
+      const weekStart = Date.parse(rollups[rollups.length - 1].bucket_start) - 7 * 24 * 3600 * 1000;
+      const mean = list => avg(list.map(r => r.o2));
+      return { o2Week: mean(rows.filter(r => r.t > weekStart)), o2Prior: mean(rows.filter(r => r.t <= weekStart)) };
+    }
+
     function renderTiles(days, rollups) {
       const nights = nightlyAnalysis(days);
       if (!nights.length) return '';
@@ -876,10 +887,7 @@ RHYTHMS_SCRIPTS = """<script>
       const longest = Math.max(...week.map(n => n.bestStretch), 0);
       const longestNight = week.find(n => n.bestStretch === longest);
 
-      // One week at the selected resolution (336 half-hours, 2016 five-minute buckets).
-      const weekBuckets = Math.round((7 * 24 * 60) / BUCKET_MIN);
-      const o2Week = avg(rollups.slice(-weekBuckets).map(r => r.avg_oxygen_saturation).filter(v => v != null));
-      const o2Prior = avg(rollups.slice(0, -weekBuckets).map(r => r.avg_oxygen_saturation).filter(v => v != null));
+      const { o2Week, o2Prior } = weeklyOxygen(rollups);
 
       const deltaBadge = (delta, unit, invert = false) => {
         if (delta === null) return '';
