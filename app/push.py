@@ -1,8 +1,9 @@
 """Opt-in Web Push for device events and selected Owlet alerts.
 
 Deliberately separate from collection: the poller hands freshly stored events to
-``PushService.enqueue`` (synchronous, never blocks, never raises) and a single
-worker task does the slow network part. A dead push service, a full queue, or a
+``PushService.enqueue`` (synchronous, never blocks, never raises) and a worker
+task does the slow network part, one event at a time for each account and all of
+its devices at once, so an unreachable phone holds up nobody else. A dead push service, a full queue, or a
 bad subscription can therefore never delay or fail a reading write.
 
 Only events in ``PUSH_EVENTS`` are announced, with fixed generic text — no
@@ -279,16 +280,30 @@ class PushService:
 
     async def run(self) -> None:
         """Send newly reported events without a fixed confirmation delay."""
-        while True:
-            job = await self._queue.get()
-            try:
+        accounts: dict[int, asyncio.Lock] = {}
+        deliveries: set[asyncio.Task[None]] = set()
+        try:
+            while True:
+                job = await self._queue.get()
+                lock = accounts.setdefault(job.account_id, asyncio.Lock())
+                delivery = asyncio.create_task(self._deliver_in_turn(job, lock))
+                deliveries.add(delivery)
+                delivery.add_done_callback(deliveries.discard)
+                if len(deliveries) >= QUEUE_SIZE:
+                    await asyncio.wait(deliveries, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for delivery in deliveries:
+                delivery.cancel()
+            await asyncio.gather(*deliveries, return_exceptions=True)
+
+    async def _deliver_in_turn(self, job: _Job, lock: asyncio.Lock) -> None:
+        try:
+            async with lock:   # asyncio locks are first come, first served
                 await self._deliver(job)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("push delivery failed for %s", job.event_type)
-            finally:
-                self._queue.task_done()
+        except Exception:
+            logger.exception("push delivery failed for %s", job.event_type)
+        finally:
+            self._queue.task_done()
 
     async def drain(self) -> None:
         """Process queued work using the injected clock (tests only)."""
@@ -340,10 +355,12 @@ class PushService:
         ):
             return
         payload = _payload(PUSH_EVENTS[job.event_type], tag=f"owlet-{job.event_type}")
-        for subscription in subscriptions:
-            await self._send(
+        await asyncio.gather(*(
+            self._send(
                 subscription, payload, policy=(job.account_id, category), interruption=interruption,
             )
+            for subscription in subscriptions
+        ))
 
     async def _confirmed(self, job: _Job) -> bool:
         if self.interruption_active is None:
