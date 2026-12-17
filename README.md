@@ -10,7 +10,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 ![4 merged into the original](https://img.shields.io/badge/merged_into_the_original-4-15803d?style=for-the-badge)
 ![8 features](https://img.shields.io/badge/features-8-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
-![7 fixes](https://img.shields.io/badge/fixes-7-8b5cf6?style=for-the-badge)
+![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
 ![optional features are off by default](https://img.shields.io/badge/optional_features-off_by_default-44403c?style=for-the-badge)
 
@@ -65,7 +65,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ## All branches
 
-`main` is identical to the original. Each change is **one commit on its own branch**, so each can become its own pull request. Four have been merged into the original so far (#19, #22, #23 and #24) and were removed from the list below.
+`main` is identical to the original. Each change lives **on its own branch**, in one or two small commits, so each can become its own pull request. Four have been merged into the original so far (#19, #22, #23 and #24) and were removed from the list below.
 
 ### Features
 
@@ -91,9 +91,10 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 | Branch | What it fixes |
 |---|---|
-| [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself. |
+| [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself, and disconnecting or relinking meanwhile is respected. |
 | [`readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
-| [`challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge times without a time zone no longer break pages. |
+| [`challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge times without a time zone, or with a mistyped year, no longer break pages. |
+| [`share-page-chart`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/share-page-chart) | The share link finishes loading and draws its chart again. |
 | [`malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON get a 400, not a 500. |
 | [`oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Oversized page offsets and ids get a 422, not a 500. |
 | [`ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | The iOS Home Screen icon loads (it returned 404). |
