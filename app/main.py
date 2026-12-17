@@ -620,6 +620,8 @@ def create_app(
                     api_token_expiry=client.tokens.get("expiry"),
                     refresh_token=client.tokens.get("refresh"),
                     status="active",
+                    # disconnecting cleared it; see create_account below
+                    owlet_password=password if settings.desktop_mode else None,
                 )
                 account = await store.get_account(account_id)
             else:
@@ -650,7 +652,9 @@ def create_app(
                 poller = Poller(
                     store=store,
                     read_once=client_for_poller.read_once,
-                    interval_seconds=settings.poll_interval_seconds,
+                    interval_seconds=int(
+                        account.get("poll_interval_seconds") or settings.poll_interval_seconds
+                    ),
                     account_id=account_id,
                     token_snapshot=lambda client=client_for_poller: client.tokens,
                     history=history_for_client(
