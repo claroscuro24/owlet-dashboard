@@ -253,7 +253,9 @@ NIGHT_SCRIPTS = """<script>
       const byTime = new Map(buckets.map(row => [new Date(row.bucket_start).getTime(), row]));
       const colors = { deep: 'var(--sleep-deep)', light: 'var(--sleep-light)', awake: 'var(--awake)', nodata: 'transparent' };
       let spans = '';
-      for (let t = window.start.getTime(); t < window.end.getTime(); t += BUCKET_SEC * 1000) {
+      // Buckets sit on five-minute marks; a night set to start at 7:03 must still find them.
+      const step = BUCKET_SEC * 1000;
+      for (let t = Math.floor(window.start.getTime() / step) * step; t < window.end.getTime(); t += step) {
         const row = byTime.get(t);
         const cls = row ? classify(row) : 'nodata';
         spans += `<span style="flex:1;background:${colors[cls]}"></span>`;
@@ -396,11 +398,18 @@ NIGHT_SCRIPTS = """<script>
         + renderEvents(dips) + renderWeek();
     }
 
+    // An error reply must not read as a night without data.
+    async function fetchJson(url) {
+      const response = await window.owletFetch(url);
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return response.json();
+    }
+
     async function boot() {
       try {
         const [rollupData, accounts] = await Promise.all([
-          window.owletFetch('/api/rollups?bucket=5m&hours=336&limit=100000').then(r => r.json()),
-          window.owletFetch('/api/accounts').then(r => r.json())
+          fetchJson('/api/rollups?bucket=5m&hours=336&limit=100000'),
+          fetchJson('/api/accounts')
         ]);
         rollups = rollupData.rollups || [];
         const account = window.owletSelectedFrom(accounts.accounts || []);
@@ -417,7 +426,7 @@ NIGHT_SCRIPTS = """<script>
       el('nextNight').addEventListener('click', () => { nightOffset = Math.max(0, nightOffset - 1); render(); });
       setInterval(async () => {   // keep "still collecting" nights fresh
         if (nightOffset !== 0 || document.hidden) return;
-        const data = await window.owletFetch('/api/rollups?bucket=5m&hours=336&limit=100000').then(r => r.json()).catch(() => null);
+        const data = await fetchJson('/api/rollups?bucket=5m&hours=336&limit=100000').catch(() => null);
         if (data) { rollups = data.rollups || rollups; render(); }
       }, 300000);
     }
