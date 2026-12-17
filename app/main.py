@@ -1236,10 +1236,12 @@ def create_app(
         account: int | None = Query(default=None, ge=1),
         user: dict = Depends(require_user),
     ):
-        events = await store.get_care_events(
-            hours=hours, limit=limit, account_ids=await _scope(user, account)
+        account_ids = await _scope(user, account)
+        events = await store.get_care_events(hours=hours, limit=limit, account_ids=account_ids)
+        oxygen_on_before = (
+            await store.get_oxygen_on_before(hours, account_ids) if hours is not None else []
         )
-        return {"events": events}
+        return {"events": events, "oxygen_on_before": oxygen_on_before}
 
     @app.post("/api/events")
     async def create_care_event(
