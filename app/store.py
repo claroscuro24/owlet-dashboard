@@ -678,36 +678,45 @@ class ReadingStore:
         reset_baby_overrides: bool = False,
     ) -> dict[str, Any]:
         await self.init()
-        current = await self.get_account(account_id)
-        assignments: list[str] = []
-        values: list[Any] = []
-        if display_name is not None:
-            cleaned = display_name.strip()
-            if cleaned:
-                assignments.append("display_name = ?")
-                values.append(cleaned)
-        if poll_interval_seconds is not None:
-            assignments.append("poll_interval_seconds = ?")
-            values.append(int(poll_interval_seconds))
-        if dashboard_preferences is not None or reset_baby_overrides:
-            merged_preferences = _deep_merge_preferences(
-                dict(current.get("dashboard_preferences") or {}),
-                dashboard_preferences or {},
-            )
-            # A deliberately cleared baby field still overrides imported data.
-            for key in ("baby_name", "birth_date", "baby_pronouns"):
-                if dashboard_preferences is not None and key in dashboard_preferences:
-                    merged_preferences[key] = dashboard_preferences[key]
-            if reset_baby_overrides:
-                for key in ("baby_name", "birth_date", "baby_pronouns"):
-                    merged_preferences.pop(key, None)
-            assignments.append("dashboard_preferences = ?")
-            values.append(json.dumps(merged_preferences, sort_keys=True))
-        if not assignments:
-            return current
-        assignments.append("updated_at = CURRENT_TIMESTAMP")
-        values.append(account_id)
         async with self._connect() as db:
+            # Read and write in one transaction: the collector updates these
+            # preferences too, and the later of two overlapping saves would
+            # otherwise put back what the earlier one changed.
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT dashboard_preferences FROM accounts WHERE id = ?", (account_id,)
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError(account_id)
+            assignments: list[str] = []
+            values: list[Any] = []
+            if display_name is not None:
+                cleaned = display_name.strip()
+                if cleaned:
+                    assignments.append("display_name = ?")
+                    values.append(cleaned)
+            if poll_interval_seconds is not None:
+                assignments.append("poll_interval_seconds = ?")
+                values.append(int(poll_interval_seconds))
+            if dashboard_preferences is not None or reset_baby_overrides:
+                merged_preferences = _deep_merge_preferences(
+                    _sqlite_json_object(row[0]),
+                    dashboard_preferences or {},
+                )
+                # A deliberately cleared baby field still overrides imported data.
+                for key in ("baby_name", "birth_date", "baby_pronouns"):
+                    if dashboard_preferences is not None and key in dashboard_preferences:
+                        merged_preferences[key] = dashboard_preferences[key]
+                if reset_baby_overrides:
+                    for key in ("baby_name", "birth_date", "baby_pronouns"):
+                        merged_preferences.pop(key, None)
+                assignments.append("dashboard_preferences = ?")
+                values.append(json.dumps(merged_preferences, sort_keys=True))
+            if not assignments:
+                return await self.get_account(account_id)
+            assignments.append("updated_at = CURRENT_TIMESTAMP")
+            values.append(account_id)
             await db.execute(
                 f"UPDATE accounts SET {', '.join(assignments)} WHERE id = ?",
                 values,
@@ -723,17 +732,20 @@ class ReadingStore:
         api_token_expiry: float | None,
         refresh_token: str | None,
         status: str = "active",
+        owlet_password: str | None = None,
     ) -> None:
+        """Store fresh Owlet tokens. `owlet_password` is kept as it is unless given."""
         await self.init()
         async with self._connect() as db:
             await db.execute(
                 """
                 UPDATE accounts
                 SET api_token = ?, api_token_expiry = ?, refresh_token = ?, status = ?,
+                    owlet_password = COALESCE(?, owlet_password),
                     updated_at = CURRENT_TIMESTAMP, last_validated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                (api_token, api_token_expiry, refresh_token, status, account_id),
+                (api_token, api_token_expiry, refresh_token, status, owlet_password, account_id),
             )
             await db.commit()
 
