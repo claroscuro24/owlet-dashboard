@@ -11,18 +11,24 @@ expose its latest readings in the Prometheus text format.
 
 ## 1. Turn the endpoint on
 
-It is off until you set a token of at least 20 characters:
+It is off until you set a token of at least 20 characters. Generate one:
 
 ```bash
-METRICS_TOKEN=$(openssl rand -hex 32)
+openssl rand -hex 32
 ```
 
-Add it to `.env` (or to the container's environment) and restart. `/metrics`
-then answers only to `Authorization: Bearer <token>`; without `METRICS_TOKEN`
-the path does not exist.
+Put the value it prints in `.env` (or in the container's environment) and restart.
+Paste the value itself: `.env` files do not run commands.
+
+```text
+METRICS_TOKEN=<the value printed above>
+```
+
+`/metrics` then answers only to `Authorization: Bearer <token>`; without
+`METRICS_TOKEN` the path does not exist.
 
 ```bash
-curl -H "Authorization: Bearer $METRICS_TOKEN" http://127.0.0.1:8788/metrics
+curl -H "Authorization: Bearer <token>" http://127.0.0.1:8888/metrics
 ```
 
 ## 2. What it exposes
