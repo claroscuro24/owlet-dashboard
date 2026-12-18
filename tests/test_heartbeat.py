@@ -33,6 +33,8 @@ async def test_heartbeat_is_sent_only_while_readings_are_fresh():
     assert await _beat(None) == (False, 0)                       # nothing collected yet
     assert await _beat("not a timestamp") == (False, 0)
     assert await _beat((NOW + timedelta(seconds=20)).isoformat()) == (True, 1)  # clock skew
+    # A reading stamped far ahead says nothing about collection right now.
+    assert await _beat((NOW + timedelta(hours=2)).isoformat()) == (False, 0)
 
 
 def test_only_http_urls_are_accepted():

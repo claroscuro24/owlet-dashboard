@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 logger = logging.getLogger(__name__)
 
 PING_TIMEOUT_SECONDS = 10
+MAX_CLOCK_SKEW_SECONDS = 60
 
 
 def is_usable_url(url: str | None) -> bool:
@@ -66,8 +67,9 @@ async def beat_once(
 ) -> bool:
     """Send one heartbeat if readings are fresh. Returns whether it was sent."""
     age = reading_age_seconds(await latest_reading_at(), now or datetime.now(UTC))
-    # A reading stamped slightly in the future (clock skew) still counts as fresh.
-    if age is None or age > max_reading_age:
+    # A reading stamped slightly in the future (clock skew) still counts as fresh;
+    # one far ahead would otherwise keep the pings going with nothing arriving.
+    if age is None or not -MAX_CLOCK_SKEW_SECONDS <= age <= max_reading_age:
         return False
     await send()
     return True

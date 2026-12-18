@@ -75,7 +75,8 @@ outside monitor do that:
   (`HEARTBEAT_INTERVAL_SECONDS`, `HEARTBEAT_MAX_READING_AGE_SECONDS`). Point it at
   a dead man's switch such as healthchecks.io or an Uptime Kuma push monitor, and
   that service alerts you when the pings stop. The request is a bare GET with no
-  account, device, or reading data.
+  account, device, or reading data. With several linked accounts, a new reading from
+  any of them counts, so one stalled sock does not stop the pings.
 
 This watches the collector, not the baby: it says the dashboard stopped receiving
 data, never anything about the readings themselves.
