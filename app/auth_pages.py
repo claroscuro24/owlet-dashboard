@@ -55,15 +55,23 @@ def desktop_redirect_page(url: str) -> str:
     return (
         f'<!doctype html><meta charset="utf-8">'
         f'<meta http-equiv="refresh" content="0; url={safe}">'
-        f'<script>location.replace({html.escape(_json_str(url))})</script>'
+        f'<script>location.replace({_json_str(url)})</script>'
         f'<p style="font:15px system-ui;padding:24px;color:#5b6b80">Connecting to {safe}…</p>'
     )
 
 
 def _json_str(value: str) -> str:
+    """A JavaScript string literal that is safe inside a <script> element.
+    HTML entities are not decoded there, so the quotes must stay as they are;
+    <, > and & are written as \\uXXXX so the value cannot close the element."""
     import json as _json
 
-    return _json.dumps(value)
+    return (
+        _json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
 
 
 _SAMPLE_FORM = ('<form method="post" action="/desktop/sample">'

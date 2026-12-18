@@ -45,3 +45,27 @@ async def test_every_inline_script_parses(app_bundle, tmp_path):
                 failures.append(f"{path} script #{i}: {reason}")
     assert checked > 0
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://owlet.example.test",
+        "https://owlet.example.test/?a=1&b=2",
+        'https://owlet.example.test/"</script><script>alert(1)</script>',
+    ],
+)
+def test_desktop_redirect_script_parses_and_keeps_the_url(url, tmp_path):
+    """This page is only served to the desktop app, so the sweep above never sees it."""
+    import json
+
+    from app.auth_pages import desktop_redirect_page
+
+    page = desktop_redirect_page(url)
+    scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+    assert len(scripts) == 1, "the URL must not be able to open or close a script element"
+    file = tmp_path / "redirect.js"
+    file.write_text("const location = {replace(u) { console.log(JSON.stringify(u)); }};\n" + scripts[0])
+    result = subprocess.run(["node", str(file)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == url

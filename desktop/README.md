@@ -13,8 +13,10 @@ Nothing leaves your machine.
 
 > **Important limitation — read before relying on it**
 > The desktop app only collects readings **while it is running**. If you close it
-> or your PC sleeps overnight, those readings are gone for good (Owlet's API has no
-> backfill). Gaps are shown honestly in the charts as "collector off" bands.
+> or your PC sleeps overnight, the live readings for that time are not collected.
+> On the next start it fills in what Owlet's history service still has, but those
+> are 10-minute averages, so short dips in that time are not visible. Gaps are
+> shown in the charts as "collector off" bands.
 > For uninterrupted 24/7 history, run the Docker/server version instead.
 >
 > **One collector per Owlet login.** The desktop app is its own collector, not a
@@ -52,7 +54,7 @@ the window; it reuses an already-running server on port 8877 if one exists).
 - `build-sidecar.ps1` — PyInstaller freeze + copy to `src-tauri/binaries/` with the
   target-triple name Tauri requires.
 - `src-tauri/src/main.rs` — spawns the sidecar, waits for the port, opens the window,
-  kills the sidecar on window close.
+  stops the sidecar when the app exits.
 
 ## Mini Mode (Windows and macOS)
 

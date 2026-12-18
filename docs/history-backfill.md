@@ -50,7 +50,8 @@ python -m app.owlet_history                 # backfill every linked sock now
 python -m app.owlet_history --days 30
 python -m app.owlet_history --remove        # delete backfilled rows; live readings stay
 python -m app.owlet_history --account 2 --remove
-# in Docker (run as the app's user, so the database files stay writable by it):
+# in Docker (run as the app's user, so the database files stay writable by it;
+# use your PUID instead of 1000 if you set one):
 docker exec -u 1000 owlet-dashboard python -m app.owlet_history
 ```
 
