@@ -30,7 +30,9 @@ http://<dashboard-host>:<port>/share/<token>/api/widget?hours=1
 
 It returns the latest values (`battery`, `battery_minutes`, `charging`,
 `sock_reporting`, `signal_strength`, `oxygen_now`, `heart_rate`, `updated_at`)
-plus a few summary fields.
+plus a few summary fields. When collection stops it keeps returning the last known
+values, so always check `updated_at` before acting on them, as below. A value the
+sock did not report is `null`.
 
 ## 2. Add the sensors
 
@@ -69,12 +71,20 @@ rest:
         device_class: battery_charging
       - name: "Owlet sock reporting"
         unique_id: owlet_dashboard_sock_reporting
-        value_template: "{{ value_json.sock_reporting }}"
+        value_template: >-
+          {{ value_json.sock_reporting
+             and as_timestamp(now()) - as_timestamp(value_json.updated_at, 0) < 600 }}
         device_class: connectivity
+      - name: "Owlet data is recent"
+        unique_id: owlet_dashboard_data_recent
+        value_template: >-
+          {{ as_timestamp(now()) - as_timestamp(value_json.updated_at, 0) < 600 }}
 ```
 
 Restart Home Assistant. The entities become `unavailable` when the dashboard
-cannot be reached.
+cannot be reached. When the dashboard answers but has had no reading for ten
+minutes, "Owlet data is recent" and "Owlet sock reporting" turn off, while the
+battery keeps its last known value.
 
 `oxygen_now` and `heart_rate` are in the same response if you want them on a
 dashboard card. Building automations on them is not recommended, for the
@@ -89,6 +99,9 @@ automation:
       - trigger: time
         at: "18:30:00"
     conditions:
+      - condition: state
+        entity_id: binary_sensor.owlet_data_is_recent
+        state: "on"
       - condition: numeric_state
         entity_id: sensor.owlet_sock_battery
         below: 60
@@ -100,3 +113,6 @@ automation:
         data:
           message: "The Owlet sock is off its charger and below 60%."
 ```
+
+It stays silent when there is no recent data, so no reminder does not mean the
+sock is charged.
