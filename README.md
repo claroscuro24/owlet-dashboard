@@ -89,6 +89,8 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ### Fixes
 
+All sixteen are also on **one branch, [`fixes-for-0.2.0`](https://github.com/claroscuro24/owlet-dashboard/tree/fixes-for-0.2.0)**: one commit per fix on top of v0.2.0, most important first. Each commit passes the tests on its own, so any part of it can be taken.
+
 | Branch | What it fixes |
 |---|---|
 | [`today-stale-readings`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/today-stale-readings) | Today no longer shows the last vitals as live after the sock stops reporting or the server cannot be reached. |
