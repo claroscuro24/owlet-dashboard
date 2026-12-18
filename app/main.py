@@ -520,7 +520,9 @@ def create_app(
         }
 
     @app.post("/api/accounts/{account_id}/profiles/refresh")
-    async def refresh_profiles(account_id: int, user: dict = Depends(require_user)):
+    async def refresh_profiles(
+        account_id: int = Path(ge=1, le=MAX_SQL_INT), user: dict = Depends(require_user)
+    ):
         try:
             account = await store.get_account(account_id, user_id=user["id"])
         except KeyError as exc:
@@ -1335,7 +1337,7 @@ def create_app(
     @app.get("/api/mini")
     async def mini_data(
         response: Response,
-        account: int | None = Query(default=None, ge=1),
+        account: int | None = Query(default=None, ge=1, le=MAX_SQL_INT),
         device: str | None = Query(default=None, max_length=128),
         user: dict = Depends(require_user),
     ):

@@ -18,6 +18,8 @@ TOO_BIG = 2**63
         ("get", f"/api/oxygen-challenges?offset={TOO_BIG}"),
         ("delete", f"/api/events/{TOO_BIG}"),
         ("delete", f"/api/oxygen-challenges/{TOO_BIG}"),
+        ("post", f"/api/accounts/{TOO_BIG}/profiles/refresh"),
+        ("get", f"/api/mini?account={TOO_BIG}"),
     ],
 )
 async def test_integers_beyond_sqlite_range_are_rejected_not_crashed(tmp_path, method, path):
