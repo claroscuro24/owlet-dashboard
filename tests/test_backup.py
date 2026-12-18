@@ -127,3 +127,30 @@ async def test_health_reports_the_newest_backup(tmp_path):
 
     assert before["database_backups"] is True and before["last_database_backup"] is None
     assert after["last_database_backup"]
+
+
+@pytest.mark.asyncio
+async def test_a_copy_dated_ahead_never_costs_todays_copy(tmp_path):
+    store = await _database_with_readings(tmp_path)
+    backup.run_backup(store.db_path, keep=1, now=datetime(2027, 1, 1, 3, tzinfo=UTC))  # clock was wrong once
+
+    created = backup.run_backup(store.db_path, keep=1, now=datetime(2026, 1, 10, 3, tzinfo=UTC))
+
+    assert created is not None and created.exists()
+    names = [path.name for path in backup.list_backups(store.db_path)]
+    assert names == ["owlet-2026-01-10.sqlite3", "owlet-2027-01-01.sqlite3"]
+
+
+@pytest.mark.asyncio
+async def test_no_copy_when_the_disk_is_nearly_full(tmp_path, monkeypatch):
+    store = await _database_with_readings(tmp_path)
+    start = datetime(2026, 1, 10, 3, tzinfo=UTC)
+    backup.run_backup(store.db_path, keep=3, now=start)
+    real = backup.shutil.disk_usage
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda path: real(path)._replace(free=1024))
+
+    with pytest.raises(OSError):
+        backup.run_backup(store.db_path, keep=3, now=start + timedelta(days=1))
+
+    folder = backup.backup_dir(store.db_path)
+    assert sorted(path.name for path in folder.iterdir()) == ["owlet-2026-01-10.sqlite3"]

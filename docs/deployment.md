@@ -72,5 +72,14 @@ the database. `/api/health` reports the time of the newest copy.
 
 The copies sit on the same disk as the database: they protect against a damaged
 or mistakenly changed file, not against losing the disk. Copy the `backups/`
-folder elsewhere for that. To restore, stop the server and replace the database
-file with one of the copies.
+folder elsewhere for that. A copy is skipped, with a line in the log, when the disk
+does not have room for it.
+
+To restore one:
+
+1. Stop the server.
+2. In `/data`, move `owlet.sqlite3` away **together with** `owlet.sqlite3-wal` and
+   `owlet.sqlite3-shm`, if they are there. SQLite would otherwise apply the old
+   `-wal` file to the restored copy and corrupt it.
+3. Copy the chosen `backups/owlet-YYYY-MM-DD.sqlite3` to `/data/owlet.sqlite3`.
+4. Start the server.

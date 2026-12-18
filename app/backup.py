@@ -13,6 +13,7 @@ import asyncio
 import logging
 import os
 import re
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 CHECK_INTERVAL_SECONDS = 3600
+FREE_SPACE_MARGIN_BYTES = 200 * 1024 * 1024
 _NAME = re.compile(r"^owlet-(\d{4}-\d{2}-\d{2})\.sqlite3$")
 
 
@@ -39,6 +41,10 @@ def list_backups(database_path: Path) -> list[Path]:
 def _copy(database_path: Path, target: Path) -> None:
     partial = target.with_name(target.name + ".partial")
     partial.unlink(missing_ok=True)
+    # The live database shares this disk: never fill it up for a copy.
+    needed = Path(database_path).stat().st_size
+    if shutil.disk_usage(target.parent).free < needed + FREE_SPACE_MARGIN_BYTES:
+        raise OSError("not enough free disk space for a database backup")
     try:
         # Read-only source: a backup must never create or alter the live database.
         source_uri = f"{Path(database_path).resolve().as_uri()}?mode=ro"
@@ -72,7 +78,9 @@ def run_backup(database_path: Path, *, keep: int, now: datetime | None = None) -
         _copy(database_path, target)
         created = target
     # Prune only after today's copy exists, so a failing backup never eats old ones.
-    for stale in list_backups(database_path)[:-keep]:
+    # A copy dated ahead of today (the clock was wrong once) takes nobody's place.
+    copies = [path for path in list_backups(database_path) if path.name <= target.name]
+    for stale in copies[:-keep]:
         stale.unlink(missing_ok=True)
     return created
 
@@ -81,7 +89,7 @@ def last_backup_at(database_path: Path) -> str | None:
     copies = list_backups(database_path)
     if not copies:
         return None
-    return datetime.fromtimestamp(copies[-1].stat().st_mtime, UTC).isoformat()
+    return datetime.fromtimestamp(max(path.stat().st_mtime for path in copies), UTC).isoformat()
 
 
 async def run(database_path: Path, *, keep: int, interval: float = CHECK_INTERVAL_SECONDS) -> None:
