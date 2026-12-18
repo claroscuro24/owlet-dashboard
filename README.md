@@ -10,7 +10,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 ![4 merged into the original](https://img.shields.io/badge/merged_into_the_original-4-15803d?style=for-the-badge)
 ![8 features](https://img.shields.io/badge/features-8-6d28d9?style=for-the-badge)
 ![2 guides](https://img.shields.io/badge/guides-2-8b5cf6?style=for-the-badge)
-![8 fixes](https://img.shields.io/badge/fixes-8-8b5cf6?style=for-the-badge)
+![16 fixes](https://img.shields.io/badge/fixes-16-8b5cf6?style=for-the-badge)
 ![every branch tested](https://img.shields.io/badge/every_branch-tested-15803d?style=for-the-badge)
 ![optional features are off by default](https://img.shields.io/badge/optional_features-off_by_default-44403c?style=for-the-badge)
 
@@ -65,7 +65,7 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 ## All branches
 
-`main` is identical to the original. Each change lives **on its own branch**, in one or two small commits, so each can become its own pull request. Four have been merged into the original so far (#19, #22, #23 and #24) and were removed from the list below.
+`main` is an unmodified copy of the original and can be behind it. Each change lives **on its own branch**, in one or two small commits, so each can become its own pull request. Every branch merges cleanly into v0.2.0 by itself. A few add lines in the same places (settings, the health check and the README), so after one is merged I rebase the others. Four have been merged into the original so far (#19, #22, #23 and #24) and were removed from the list below.
 
 ### Features
 
@@ -91,18 +91,27 @@ Built on [Paul Bozzay](https://github.com/pbozzay)'s [Owlet Dashboard](https://g
 
 | Branch | What it fixes |
 |---|---|
-| [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself, and disconnecting or relinking meanwhile is respected. |
+| [`today-stale-readings`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/today-stale-readings) | Today no longer shows the last vitals as live after the sock stops reporting or the server cannot be reached. |
+| [`missed-alerts`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/missed-alerts) | Low-oxygen alerts that were never sent (a dip that outlasts the 10-minute limit, a failed write, a dip still there after an outage) are sent. The level and the limit are unchanged. |
+| [`tonight-timeline`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/tonight-timeline) | Tonight's timeline is drawn for a night starting at any minute, and a server error shows as an error. |
+| [`oxygen-state-window`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oxygen-state-window) | Supplemental oxygen switched on more than two weeks ago still shows as on. |
+| [`rhythms-week-average`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/rhythms-week-average) | The weekly SpO₂ average on Rhythms covers one week by date, not the last 336 rows. |
+| [`push-slow-devices`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/push-slow-devices) | An unreachable phone no longer delays pushes to the other devices and accounts. |
+| [`history-import-lock`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/history-import-lock) | A long history import no longer holds up live readings while it writes. |
+| [`account-settings-kept`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/account-settings-kept) | Two settings saved at once both stay; relinking keeps the poll interval and the desktop login. |
+| [`startup-network-failure`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/startup-network-failure) | Starting without network no longer asks you to sign in again; collection resumes by itself (also with `OWLET_EMAIL`/`OWLET_PASSWORD`), and disconnecting or relinking meanwhile is respected. |
 | [`readiness-report-retry`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/readiness-report-retry) | A failed write no longer skips that day's evening report. |
 | [`challenge-timestamps`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/challenge-timestamps) | Oxygen-challenge times without a time zone, or with a mistyped year, no longer break pages. |
 | [`share-page-chart`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/share-page-chart) | The share link finishes loading and draws its chart again. |
-| [`malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed share tokens and JSON get a 400, not a 500. |
-| [`oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Oversized page offsets and ids get a 422, not a 500. |
+| [`malformed-requests`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/malformed-requests) | Malformed JSON gets a 400 and a malformed share token a 404, not a 500. |
+| [`oversized-integers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/oversized-integers) | Oversized page offsets, ids and account numbers get a 422, not a 500. |
 | [`ios-touch-icons`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/ios-touch-icons) | The iOS Home Screen icon loads (it returned 404). |
-| [`docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Desktop redirect script and two outdated docs. |
+| [`docs-and-leftovers`](https://github.com/claroscuro24/owlet-dashboard/tree/fix/docs-and-leftovers) | Desktop redirect script and outdated notes in the docs. |
 
 ## How it was tested
 
 - ✅ **Every branch passes the original test suite.** New behaviour has its own tests, each confirmed to fail when the change is removed.
+- 🧩 **All branches together:** merged onto v0.2.0, 413 Python and 43 JavaScript tests pass.
 - 📱 **Web Push end to end** on a locked iPhone (Home Screen app) and in Chrome, with a simulated sock, including the merged revision.
 - 🖥️ **Interface changes** checked in a real browser against simulated data.
 - 📈 **Metrics** validated with `promtool`, scraped by Prometheus and charted in Grafana.
