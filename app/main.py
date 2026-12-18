@@ -283,6 +283,43 @@ def create_app(
                     return
                 except Exception:
                     logger.exception("Retrying the Owlet poller failed for account_id=%s", account_id)
+
+        async def start_from_env(account_id: int, *, first_try: bool = True) -> bool:
+            """Like start_account, for the login in OWLET_EMAIL/OWLET_PASSWORD."""
+            try:
+                poller, client = await create_owlet_poller(
+                    store=store,
+                    email=settings.owlet_email or "",
+                    password=settings.owlet_password or "",
+                    region=settings.owlet_region,
+                    interval_seconds=settings.poll_interval_seconds,
+                    account_id=account_id,
+                    history_days=settings.history_days,
+                    history_interval_seconds=settings.history_interval_seconds,
+                    event_sink=push.enqueue,
+                )
+            except Exception as exc:
+                if first_try:
+                    logger.exception("Could not start Owlet poller")
+                else:
+                    logger.warning("Still cannot start Owlet poller (%s)", type(exc).__name__)
+                # A rejected login needs new credentials; anything else may pass.
+                return needs_reauth(exc)
+            poller.start()
+            pollers.append(poller)
+            clients.append(client)
+            return True
+
+        async def retry_env_start(account_id: int) -> None:
+            delay = START_RETRY_SECONDS
+            while True:
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, START_RETRY_MAX_SECONDS)
+                try:
+                    if await start_from_env(account_id, first_try=False):
+                        return
+                except Exception:
+                    logger.exception("Retrying the Owlet poller failed for account_id=%s", account_id)
         if start_poller and not remote_mode:
             accounts = await store.list_accounts()
             token_accounts = [
@@ -310,20 +347,10 @@ def create_app(
                         region=settings.owlet_region,
                         display_name=settings.owlet_email or "Owlet account",
                     )
-                    poller, client = await create_owlet_poller(
-                        store=store,
-                        email=settings.owlet_email or "",
-                        password=settings.owlet_password or "",
-                        region=settings.owlet_region,
-                        interval_seconds=settings.poll_interval_seconds,
-                        account_id=default_account_id,
-                        history_days=settings.history_days,
-                        history_interval_seconds=settings.history_interval_seconds,
-                        event_sink=push.enqueue,
-                    )
-                    poller.start()
-                    pollers.append(poller)
-                    clients.append(client)
+                    if not await start_from_env(default_account_id):
+                        start_retries[default_account_id] = asyncio.create_task(
+                            retry_env_start(default_account_id)
+                        )
                 except Exception:
                     logger.exception("Could not start Owlet poller")
             else:

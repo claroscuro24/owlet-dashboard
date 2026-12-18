@@ -294,3 +294,54 @@ async def test_a_failed_start_closes_its_connection(monkeypatch):
             store=None, account={"id": 1, "api_token": "a", "refresh_token": "r"}, interval_seconds=30
         )
     assert made[0].api.session.closed
+
+
+@pytest.mark.asyncio
+async def test_a_first_start_from_env_credentials_is_retried_too(tmp_path, monkeypatch):
+    store = ReadingStore(tmp_path / "owlet.sqlite3")
+    auth = AuthStore(store.db_path)
+    await store.init()
+    attempts = []
+
+    async def back_on_the_third_try(**kwargs):
+        attempts.append(kwargs["account_id"])
+        if len(attempts) < 3:
+            raise aiohttp.ClientConnectionError("Temporary failure in name resolution")
+        return _FakePoller(), _FakeClient()
+
+    monkeypatch.setattr(main_module, "create_owlet_poller", back_on_the_third_try)
+    monkeypatch.setattr(main_module, "START_RETRY_SECONDS", 0.01)
+    monkeypatch.setattr(main_module, "START_RETRY_MAX_SECONDS", 0.02)
+    settings = make_settings(
+        history_backfill=False, OWLET_EMAIL="sock@example.test", OWLET_PASSWORD="synthetic-not-real"
+    )
+    app = create_app(store=store, settings=settings, auth_store=auth)
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 5
+        while not client.get("/api/health").json()["collecting"] and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert client.get("/api/health").json()["collecting"] is True
+        time.sleep(0.1)
+
+    assert len(attempts) == 3 and len(set(attempts)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_env_login_is_not_retried(tmp_path, monkeypatch):
+    store = ReadingStore(tmp_path / "owlet.sqlite3")
+    auth = AuthStore(store.db_path)
+    await store.init()
+    attempts = []
+
+    async def refused(**kwargs):
+        attempts.append(kwargs["account_id"])
+        raise OwletCredentialsError("Invalid credentials")
+
+    monkeypatch.setattr(main_module, "create_owlet_poller", refused)
+    monkeypatch.setattr(main_module, "START_RETRY_SECONDS", 0.01)
+    settings = make_settings(
+        history_backfill=False, OWLET_EMAIL="sock@example.test", OWLET_PASSWORD="synthetic-not-real"
+    )
+    with TestClient(create_app(store=store, settings=settings, auth_store=auth)):
+        time.sleep(0.1)
+    assert len(attempts) == 1
