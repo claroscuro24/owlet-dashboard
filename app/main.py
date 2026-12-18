@@ -26,6 +26,7 @@ from fastapi.responses import (
 
 from app import auth_pages
 from app.analytics import (
+    MAX_DURATION_GAP_SECONDS,
     O2_THRESHOLD_MAX,
     O2_THRESHOLD_MIN,
     build_insights,
@@ -54,7 +55,14 @@ from app.quality import is_offline_reading
 from app.ratelimit import RateLimiter
 from app.rhythm_rollups import BUCKETS as RHYTHM_BUCKETS
 from app.rhythm_rollups import RhythmRollups
-from app.report_page import REPORT_BUCKET, REPORT_DAYS, build_report, render_report
+from app.report_page import (
+    REPORT_BUCKET,
+    REPORT_DAYS,
+    build_report,
+    render_report,
+    report_windows,
+    rollups_before,
+)
 from app.rhythms_page import render_rhythms_page
 from app.security import hash_password, hash_token
 from app.store import ReadingStore
@@ -424,21 +432,35 @@ def create_app(
         if days not in REPORT_DAYS:
             raise HTTPException(status_code=422, detail="days must be 7, 14 or 30")
         ids = await _scope(user, account)
-        accounts = [a for a in await store.list_accounts(user_id=user["id"]) if int(a["id"]) in ids]
+        # One child per report. With several accounts and none chosen, take the
+        # first one, as the dashboard does; never blend two children's data.
+        accounts = [a for a in await store.list_accounts(user_id=user["id"]) if int(a["id"]) in ids][:1]
+        ids = [int(a["id"]) for a in accounts]
         prefs = effective_preferences((accounts[0].get("dashboard_preferences") or {}) if accounts else {})
         tz = account_timezone(prefs)
-        # One extra day so the oldest local day is whole whatever the offset.
         hours = (days + 1) * 24
-        readings = await store.get_analysis_readings(hours=hours, limit=700_000, account_ids=ids)
-        readings = await store.exclude_challenge_readings(readings, account_ids=ids)
+        now = datetime.now(timezone.utc)
         o2_warn, o2_critical = resolve_o2_thresholds(prefs)
+        # A day at a time, worked out off the event loop, so a long range never
+        # holds every reading in memory or stalls collection.
+        lookahead = timedelta(seconds=MAX_DURATION_GAP_SECONDS + 1)
+        rollups: list[dict] = []
+        for start, end in report_windows(tz, days, now) if ids else []:
+            readings = await store.get_analysis_readings(
+                hours=None, start=start, end=end + lookahead, limit=700_000, account_ids=ids
+            )
+            readings = await store.exclude_challenge_readings(readings, account_ids=ids)
+            day_rollups = await asyncio.to_thread(
+                build_rollups, readings, bucket=REPORT_BUCKET, o2_warn=o2_warn, o2_critical=o2_critical
+            )
+            rollups.extend(rollups_before(day_rollups, end))
         report = build_report(
-            rollups=build_rollups(readings, bucket=REPORT_BUCKET, o2_warn=o2_warn, o2_critical=o2_critical),
+            rollups=rollups,
             notifications=(await store.get_notifications(hours=hours, limit=5000, account_ids=ids))["items"],
             care_events=await store.get_care_events(hours=hours, limit=2000, account_ids=ids),
             tz=tz,
             days=days,
-            now=datetime.now(timezone.utc),
+            now=now,
         )
         name = str(prefs.get("baby_name") or "") if len(accounts) == 1 else ""
         return HTMLResponse(

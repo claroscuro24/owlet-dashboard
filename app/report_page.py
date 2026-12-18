@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 from collections import defaultdict
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, time, timedelta, tzinfo
 from typing import Any
 
 REPORT_DAYS = (7, 14, 30)
@@ -23,6 +23,26 @@ _OWN_NOTES = {"night_readiness", "charge_reminder"}
 # not by the sock: it is listed apart from Owlet's own alerts.
 _OWN_LEVEL = "custom_low_oxygen"
 _OWN_LEVEL_LABEL = "SpO₂ below your alert level"
+# Also raised by the dashboard itself, from the readings it stores.
+_OWN_EVENTS = {_OWN_LEVEL, "battery_threshold_10"}
+
+
+def report_windows(tz: tzinfo, days: int, now: datetime) -> list[tuple[datetime, datetime]]:
+    """Local days to read one at a time, oldest first, plus the day before the
+    first so it is whole whatever the offset. The last one ends now."""
+    today = now.astimezone(tz).date()
+    windows = []
+    for offset in range(days, -1, -1):
+        day = today - timedelta(days=offset)
+        start = datetime.combine(day, time(), tzinfo=tz)
+        end = datetime.combine(day + timedelta(days=1), time(), tzinfo=tz)
+        windows.append((start, min(end, now)))
+    return windows
+
+
+def rollups_before(rollups: list[dict[str, Any]], end: datetime) -> list[dict[str, Any]]:
+    """Buckets of one window, without those built only from its lookahead."""
+    return [row for row in rollups if (start := _parse(row.get("bucket_start"))) is not None and start < end]
 
 
 def _parse(value: Any) -> datetime | None:
@@ -84,12 +104,15 @@ def build_report(
             continue
         kind = str(item.get("event_type") or "")
         title = str(item.get("title") or kind)
-        own = kind == _OWN_LEVEL
-        (dip_counts if own else alert_counts)[local.date()] += 1
+        own = kind in _OWN_EVENTS
+        if kind == _OWN_LEVEL:
+            dip_counts[local.date()] += 1
+        elif not own:
+            alert_counts[local.date()] += 1
         alerts.append({"at": local, "title": title})
         # One line per day and kind of event instead of one line per alert.
         # The measured value is dropped from the label and kept as the lowest.
-        label = _OWN_LEVEL_LABEL if own else title.split(" — ")[0]
+        label = _OWN_LEVEL_LABEL if kind == _OWN_LEVEL else title.split(" — ")[0]
         group = grouped.setdefault((local.date(), own, label), {
             "date": local.date(), "source": "Dashboard" if own else "Owlet", "label": label,
             "times": [], "lowest_oxygen": None,
@@ -427,8 +450,9 @@ which a brief movement artefact can produce. Oxygen challenge periods are exclud
 <h2>Alerts by day</h2>
 {_events_table(report["events"])}
 <p class="fine">"Owlet" lines are alerts raised by the sock and Base Station. "Dashboard" lines
-count the times a reading crossed the low-O₂ level chosen in this dashboard's settings; they are
-not Owlet alerts.</p>
+are raised by this dashboard itself and are not Owlet alerts: the low-battery notice, and alerts
+for readings below the low-O₂ level chosen in its settings. Those are sent at most once every
+10 minutes, so they do not count every reading below that level.</p>
 <h2>Logged by hand</h2>
 {_logged_table(report["logged"])}
 <footer><b>About this page.</b> It lists what an Owlet sock recorded at home and what was logged

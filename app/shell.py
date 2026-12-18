@@ -383,7 +383,7 @@ SHELL_JS = """<script>
       sessionStorage.setItem('owletViewAccount', viewAccountId);
       document.querySelectorAll('a[href]').forEach(function(link) {
         var url = new URL(link.getAttribute('href'), window.location.origin);
-        if (url.origin === window.location.origin && ['/', '/night', '/rhythms', '/data'].indexOf(url.pathname) >= 0) { url.searchParams.set('account', viewAccountId); link.href = url.pathname + url.search; }
+        if (url.origin === window.location.origin && ['/', '/night', '/rhythms', '/data', '/report'].indexOf(url.pathname) >= 0) { url.searchParams.set('account', viewAccountId); link.href = url.pathname + url.search; }
       });
     }
     return accounts;

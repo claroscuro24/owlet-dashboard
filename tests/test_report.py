@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 
 from app.models import OwletReading
-from app.report_page import build_report, render_report
+from app.report_page import build_report, render_report, report_windows, rollups_before
 from tests.conftest import client_for, make_user
 
 TZ = timezone(timedelta(hours=-7))
@@ -181,3 +181,57 @@ def test_summary_describes_only_days_with_readings():
     assert summary["min_oxygen_saturation"] == 91
     empty = build_report(rollups=[], notifications=[], care_events=[], tz=TZ, days=7, now=NOW)
     assert empty["summary"]["days_with_readings"] == 0 and "0 of 7" in render_report(empty)
+
+
+@pytest.mark.asyncio
+async def test_with_two_accounts_the_report_shows_one_child_not_both(app_bundle):
+    app, store, auth_store = app_bundle
+    owner, session = await make_user(auth_store, "owner@example.test")
+    first = await store.create_account(email="first@example.test", user_id=owner["id"])
+    second = await store.create_account(email="second@example.test", user_id=owner["id"])
+    await store.update_account_preferences(first["id"], dashboard_preferences={"baby_name": "First"})
+    await store.update_account_preferences(second["id"], dashboard_preferences={"baby_name": "Second"})
+    now = datetime.now(UTC)
+    for account, oxygen in ((first, 99), (second, 91)):
+        for index in range(30):
+            await store.insert_reading(
+                OwletReading(device_serial=f"SIM{account['id']}", recorded_at=now - timedelta(minutes=30 - index),
+                             heart_rate=120, oxygen_saturation=oxygen, sleep_state="8"),
+                account_id=account["id"],
+            )
+    client = client_for(app, session)
+
+    default = client.get("/report?days=7").text
+    assert "First — Owlet Dashboard report" in default and "99.0%" in default
+    assert "91" not in default and "95.0%" not in default                  # no blend of the two
+    chosen = client.get(f"/report?days=7&account={second['id']}").text
+    assert "Second — Owlet Dashboard report" in chosen and "91.0%" in chosen
+
+
+def test_the_low_battery_notice_is_listed_as_the_dashboards_own():
+    day = datetime(2026, 3, 9, 15, 0, tzinfo=UTC)
+    report = build_report(
+        rollups=[],
+        notifications=[{"recorded_at": day.isoformat(), "event_type": "battery_threshold_10",
+                        "severity": "warning", "title": "Owlet sock battery is low"}],
+        care_events=[], tz=TZ, days=7, now=NOW,
+    )
+    assert [(g["source"], g["label"]) for g in report["events"]] == [("Dashboard", "Owlet sock battery is low")]
+    row = next(r for r in report["rows"] if r["date"] == date(2026, 3, 9))
+    assert (row["alerts"], row["dips"]) == (0, 0)
+
+
+def test_report_windows_are_whole_local_days_ending_now():
+    now = datetime(2026, 3, 11, 17, 30, tzinfo=UTC)                      # 10:30 local
+    windows = report_windows(TZ, 7, now)
+    assert len(windows) == 8
+    assert windows[0][0] == datetime(2026, 3, 4, 7, 0, tzinfo=UTC)      # local midnight, Mar 4
+    assert all(end == start2 for (_, end), (start2, _) in zip(windows, windows[1:]))
+    assert windows[-1][1] == now
+    rows = [{"bucket_start": "2026-03-11T06:45:00+00:00"}, {"bucket_start": "2026-03-11T07:00:00+00:00"}]
+    assert rollups_before(rows, datetime(2026, 3, 11, 7, 0, tzinfo=UTC)) == rows[:1]
+
+
+def test_the_shell_carries_the_chosen_account_to_the_report_link():
+    from app.shell import SHELL_JS
+    assert "'/data', '/report']" in SHELL_JS
