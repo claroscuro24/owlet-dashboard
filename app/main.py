@@ -1294,7 +1294,7 @@ def create_app(
                 amount_ml=amount_ml,
                 duration_min=duration_min,
             )
-        except ValueError as exc:
+        except (ValueError, OverflowError) as exc:   # Overflow: a moment UTC cannot hold
             raise HTTPException(status_code=400, detail="Invalid timestamp") from exc
         return {"event": event}
 

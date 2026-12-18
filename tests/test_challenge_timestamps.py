@@ -109,5 +109,8 @@ async def test_odd_account_ids_and_extreme_moments_are_not_server_errors(signed_
     assert signed_in.post("/api/oxygen-challenges", json=body).status_code < 500
     event = {"kind": "Feeding", "at": "2026-07-02T00:10:00Z", "account_id": "²"}
     assert signed_in.post("/api/events", json=event).status_code < 500
+    # Valid ISO text, but a moment UTC cannot hold.
+    edge = {"kind": "Feeding", "at": "0001-01-01T12:00:00+14:00"}
+    assert signed_in.post("/api/events", json=edge).status_code == 400
     for around in ("0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z"):
         assert signed_in.get("/api/readings/window", params={"around": around}).status_code == 400
