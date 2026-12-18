@@ -2,7 +2,7 @@
 
 One row per account and local day in ``sleep_days_v1``. Like the reading
 rollups, the table is a rebuildable optimization and never a source of truth:
-dropping it loses nothing, and bumping ``VERSION`` recomputes every day.
+emptying it loses nothing, and bumping ``VERSION`` recomputes every day.
 
 A day runs midnight to midnight in the account's time zone. Durations use the
 same earlier-sample attribution as the rest of the app (nothing is inferred
@@ -184,7 +184,9 @@ class SleepDays:
         day = first
         while day < today:
             start, end = day_bounds(day, tz)
-            count = await self._count(account_id, start, end)
+            # The last reading of a day lasts until the next one, which may be
+            # tomorrow's first: count those too, so its arrival updates the day.
+            count = await self._count(account_id, start, end + _LOOKAHEAD)
             basis = day_basis(start, end, challenges)
             if saved.get(day.isoformat()) != (VERSION, count, basis):
                 await self._write(account_id, day, count, basis, await self._compute(account_id, start, end))
@@ -269,11 +271,13 @@ class SleepDays:
                 f"""
                 INSERT OR REPLACE INTO sleep_days_v1
                     (account_id, day, version, readings, basis, {', '.join(_FIELDS)}, computed_at)
-                VALUES (?, ?, ?, ?, ?, {', '.join('?' for _ in _FIELDS)}, ?)
+                SELECT ?, ?, ?, ?, ?, {', '.join('?' for _ in _FIELDS)}, ?
+                WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)
                 """,
                 (
                     account_id, day.isoformat(), VERSION, count, basis,
                     *(totals[name] for name in _FIELDS), datetime.now(UTC).isoformat(),
+                    account_id,   # it may have been unlinked while the day was computed
                 ),
             )
             await db.commit()

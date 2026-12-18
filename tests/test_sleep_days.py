@@ -244,3 +244,38 @@ async def test_days_saved_before_the_basis_column_are_recomputed(app_bundle):
     assert (await later.read(account, 2, now))[0]["sleep_seconds"] == 1800
     assert await later.refresh(now) == 1
     assert _saved(store) == [("2026-03-09", 31, 1800)]
+
+
+@pytest.mark.asyncio
+async def test_a_saved_day_is_corrected_when_the_next_reading_arrives_after_midnight(app_bundle):
+    _app, store, auth_store = app_bundle
+    _user, _session, account = await _account(store, auth_store)
+    now = END + timedelta(hours=10)
+    await _insert(store, account, minute_run(END - timedelta(minutes=30), 30, "8"))   # 23:30-23:59
+    sleep_days = SleepDays(store)
+    await sleep_days.refresh(now)
+    assert _saved(store) == [("2026-03-09", 30, 29 * 60)]       # the last minute has no end yet
+
+    await _insert(store, account, [reading(END, "8")])          # 00:00, tomorrow's first reading
+    assert await sleep_days.refresh(now) == 1
+    assert _saved(store) == [("2026-03-09", 31, 30 * 60)]
+
+
+@pytest.mark.asyncio
+async def test_an_account_unlinked_while_its_days_are_computed_leaves_no_row(app_bundle):
+    _app, store, auth_store = app_bundle
+    _user, _session, account = await _account(store, auth_store)
+    await _insert(store, account, minute_run(START + timedelta(hours=1), 31, "8"))
+    sleep_days = SleepDays(store)
+    real_compute = sleep_days._compute
+
+    async def compute_then_unlink(*args):
+        totals = await real_compute(*args)
+        with sqlite3.connect(store.db_path) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("DELETE FROM accounts WHERE id = ?", (account["id"],))
+        return totals
+
+    sleep_days._compute = compute_then_unlink
+    await sleep_days.refresh(END + timedelta(hours=10))
+    assert _saved(store) == []
