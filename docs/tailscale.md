@@ -13,8 +13,8 @@ This is an alternative to the nginx setup in [`deployment.md`](deployment.md).
   on every phone or computer that will open the dashboard.
 - [MagicDNS](https://tailscale.com/kb/1081/magicdns) and
   [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) enabled
-  for your tailnet. Both are required by `tailscale serve`; new tailnets have
-  them on by default. Read the note about certificate names on that page: the
+  for your tailnet. Both are required by `tailscale serve`; check them on the DNS
+  page of the Tailscale admin console. Read the note about certificate names on that page: the
   machine name becomes part of a public certificate record, so pick a machine
   name you are comfortable with.
 
